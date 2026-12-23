@@ -30,7 +30,7 @@ jobs:
           for node in ("sequencer_b","sequencer_c"):
               anchor=f"      - --node.seq-coordinator.my-url=http://{node}:8547"
               assert s.count(anchor)==1, "upstream compose layout changed"
-              s=s.replace(anchor,anchor+"\n      - --node.seq-coordinator.lockout-duration=8s\n      - --node.seq-coordinator.lockout-spare=3s")
+              s=s.replace(anchor,anchor+"\n      - --node.seq-coordinator.lockout-duration=6s\n      - --node.seq-coordinator.lockout-spare=2s")
           p.write_text(s)
           PY
       - name: Start isolated upstream demo only
@@ -61,7 +61,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json,os,pathlib,subprocess,time,urllib.request
-          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"trial":{"lockout_duration_seconds":8,"lockout_spare_seconds":3,"cycles":3},"events":[]}
+          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"trial":{"lockout_duration_seconds":6,"lockout_spare_seconds":2,"cycles":3},"events":[]}
           dest=pathlib.Path(os.environ["GITHUB_WORKSPACE"],"evidence","transition.json")
           def rpc(port,method):
               q=urllib.request.Request(f"http://127.0.0.1:{port}",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":[]}).encode(),headers={"Content-Type":"application/json"})
@@ -110,6 +110,17 @@ jobs:
                   assert int(rpc(8647,"eth_chainId"),16)==412346
                   out["events"].append({"stage":"primary_read_ready","cycle":cycle,"head":int(rpc(8647,"eth_blockNumber"),16),"elapsed_seconds":round(time.monotonic()-start,3)})
                   time.sleep(3)
+              # Check the preferred local role remains stable while both
+              # dummy processes are healthy; no active authority changes.
+              stable_start=time.monotonic()
+              stable=True
+              while time.monotonic()-stable_start<30:
+                  if choose()!=primary:
+                      stable=False
+                      break
+                  time.sleep(.5)
+              out["events"].append({"stage":"healthy_pair_stability","stable":stable,"elapsed_seconds":round(time.monotonic()-stable_start,3)})
+              assert stable,"demo role moved during healthy stability window"
               out["result"]="scoped_native_demo_pass"
           except Exception as e:
               out["result"]="native_demo_not_qualified"
