@@ -191,13 +191,29 @@ def diagnostic_state(label,save=True):
             low=line.lower()
             found=[x for x in categories if x in low]
             if not found: continue
+            # Capture fixed allowlisted reasons while the observer is still
+            # alive; never persist the raw structured error or RPC parameters.
+            reason_patterns={
+                "provider_deadline":("parent rpc request deadline exceeded","parent rpc request failed","parent providers temporarily unavailable","public capability unavailable"),
+                "timeout":("context deadline exceeded","i/o timeout","timed out"),
+                "range_limit":("block range","blockrange","logsargvlimit","response size","too many results"),
+                "archive_missing":("missing trie node","missing historical data","historical state"),
+                "method_unsupported":("method not found","method not supported","method not available","-32601"),
+                "rate_limit":("rate limit","too many requests","http 429"),
+                "provider_access":("http 401","http 403","provider access unavailable"),
+                "quota":("quota exhausted","quota exceeded","payment required"),
+                "accumulator_mismatch":("accumulator mismatch","delayed mismatch"),
+                "inbox_read_error":("error reading inbox",),
+            }
+            failure_labels=[key for key,patterns in reason_patterns.items() if any(term in low for term in patterns)]
+            rpc_methods=[m for m in ("eth_getLogs","eth_call","eth_getBlockByNumber","eth_getBlockByHash","eth_getTransactionReceipt","eth_getTransactionByHash","eth_getBlockReceipts","eth_config") if m.lower() in low]
             # Do not store raw structured fields or lines containing sensitive markers.
             if re.search(r"secret|private.?key|token|password|authorization|credential|https?://|wss?://|calldata|raw.?transaction",line,re.I):
-                events.append({"categories":found,"message":"Sensitive details omitted"})
+                events.append({"categories":found,"failure_labels":failure_labels,"rpc_methods":rpc_methods,"message":"Sensitive details omitted"})
                 continue
             msg=re.split(r"\s+[A-Za-z_][A-Za-z0-9_.-]*=",line,maxsplit=1)[0]
             msg=re.sub(r"(?:0x)?[A-Fa-f0-9]{32,}|[A-Za-z0-9_+/=-]{32,}","[redacted]",msg)
-            events.append({"categories":found,"message":msg[:240]})
+            events.append({"categories":found,"failure_labels":failure_labels,"rpc_methods":rpc_methods,"message":msg[:240]})
         state["nitro_events"]=events[-40:]
     except (OSError,subprocess.SubprocessError): pass
     E.mkdir(parents=True,exist_ok=True)
@@ -233,7 +249,7 @@ def persist_diagnostics(state):
     # the artifact retention period on the existing immutable evidence branch.
     marker=STATE/"rpc-diagnostics-published"
     if marker.exists(): return
-    summary={**state,"nitro_events":[{"categories":x["categories"]} for x in state.get("nitro_events",[])]}
+    summary={**state,"nitro_events":[{"categories":x["categories"],"failure_labels":x.get("failure_labels",[]),"rpc_methods":x.get("rpc_methods",[])} for x in state.get("nitro_events",[])]}
     try:
         record("mainnet-rpc-diagnostics-summary",summary)
         marker.write_text("1\n")
@@ -254,7 +270,7 @@ def heartbeat_loop(phase,stop):
             data=diagnostic_state(observed["stage"],save=False)
             # Only sanitized structured state is published. No raw log text,
             # config, provider URL, request parameters, or signer credentials.
-            data["nitro_events"]=[{"categories":x["categories"]} for x in data.get("nitro_events",[])]
+            data["nitro_events"]=[{"categories":x["categories"],"failure_labels":x.get("failure_labels",[]),"rpc_methods":x.get("rpc_methods",[])} for x in data.get("nitro_events",[])]
             data.update(observed,phase=phase,run=RUN,chainId=7333,
                         configSha=os.environ["GITHUB_SHA"])
             data["elapsed_seconds"]=elapsed() if (STATE/"job-start").exists() else None
@@ -365,7 +381,7 @@ def phase_receipt(phase,outcome,reason):
     with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
     try: state=diagnostic_state(observed["stage"],save=False)
     except BaseException as exc: state={"epoch":time.time(),"diagnostic_error":type(exc).__name__}
-    state["nitro_events"]=[{"categories":x["categories"]} for x in state.get("nitro_events",[])]
+    state["nitro_events"]=[{"categories":x["categories"],"failure_labels":x.get("failure_labels",[]),"rpc_methods":x.get("rpc_methods",[])} for x in state.get("nitro_events",[])]
     data={**state,**observed,"phase":phase,"outcome":outcome,"reason":reason,
           "watchdog_trip":dict(WATCHDOG_TRIP),"restart_disposition":watchdog_policy.termination_disposition(phase,observed["stage"],observed["serving"]),
           "configSha":os.environ["GITHUB_SHA"],"run":RUN,"chainId":7333,"phase_duration_seconds":time.time()-observed["phase_started"],"current_stage_elapsed_seconds":time.time()-observed["stage_since"]}
