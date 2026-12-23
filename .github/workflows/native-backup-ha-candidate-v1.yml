@@ -1,3 +1,4 @@
+# Operator-approved 4x for measured operations under 60 seconds; absolute rotation unchanged.
 # Parent RPC read provider rotation; preserves native authority and bounded clock.
 name: Native backup runtime (manual candidate)
 on:

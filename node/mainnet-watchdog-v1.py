@@ -2,6 +2,9 @@
 import math,re
 def group(label):
     return re.sub(r"^(Recover durable journal) \d+/\d+$",r"\1",label)
+def measured_multiplier(seconds,multiplier):
+    return max(4,multiplier) if seconds<60 else multiplier
+
 def budget(policy,phase,label,serving=False):
     name=group(label)
     if policy["mode"] not in ("testing","production"): raise ValueError("invalid watchdog mode")
@@ -11,12 +14,13 @@ def budget(policy,phase,label,serving=False):
     if name=="Backup initial qualification":
         return 40,"explicit readiness qualification cap; no fixed wait"
     if name in policy["stage_seconds"]:
-        raw=policy["stage_seconds"][name]*multiplier
-        return max(1.0,raw),("operator-approved 1-second minimum for subsecond measured stage" if raw<1.0 else "measured hard stage upper bound")
+        seconds=policy["stage_seconds"][name]
+        raw=seconds*measured_multiplier(seconds,multiplier)
+        return max(1.0,raw),("operator-approved 1-second minimum for subsecond measured stage" if raw<1.0 else "measured hard stage upper bound"+(" (4x short historical completion)" if seconds<60 else ""))
     if name in policy["legacy_bounds_seconds"]:
         return policy["legacy_bounds_seconds"][name],"existing bounded fallback pending new successful stage measurement"
     if phase=="activate" and serving: phase="finish"
-    return math.ceil(policy["phase_seconds"][phase]*multiplier),"measured enclosing phase upper bound"
+    return math.ceil(policy["phase_seconds"][phase]*measured_multiplier(policy["phase_seconds"][phase],multiplier)),"measured enclosing phase upper bound"
 def hard_stage_started(observed):
     return observed["group_since"] if group(observed["stage"])=="Recover durable journal" else observed["stage_since"]
 
