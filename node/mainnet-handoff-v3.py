@@ -314,16 +314,37 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
     fail_wait(label,"bounded recovery deadline reached")
 
 def pull_image(image):
-    # Pull separately so a transient registry failure cannot leave a partially
-    # created container. Keep the exact approved image digest.
+    # The image is pinned by digest. Reuse the exact local image if available;
+    # avoid another remote pull merely to start the same pinned runtime.
+    if subprocess.run(["docker","image","inspect",image],stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL,check=False,timeout=30).returncode==0:
+        print("Pinned image already available locally",flush=True)
+        return
     for attempt in range(1,6):
         try:
-            subprocess.run(["docker","pull",image],check=True,timeout=180)
+            subprocess.run(["docker","pull",image],check=True,timeout=180,capture_output=True,text=True)
             return
-        except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
-            if attempt==5: raise
-            print(f"Pinned image pull failed, retry {attempt}/4",flush=True)
-            time.sleep(5*attempt)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+            detail=str(getattr(error,"stderr","") or "").lower()
+            limited=any(marker in detail for marker in ("429","too many requests","toomanyrequests","rate limit"))
+            bad_auth=any(marker in detail for marker in ("incorrect username or password","authentication required","unauthorized"))
+            if bad_auth and not limited:
+                print("Pinned image registry authentication rejected; no retries until credentials are repaired",flush=True)
+                raise
+            if attempt==5:
+                print("Pinned image pull exhausted bounded attempts",flush=True)
+                raise
+            delay=min(480,60*2**(attempt-1)) if limited else min(120,15*2**(attempt-1))
+            if limited:
+                header=re.search(r"retry[- ]after\s*[:=]\s*(\d+)",detail)
+                if header:
+                    requested=int(header.group(1))
+                    if requested>900:
+                        print("Registry retry-after exceeds bounded handoff wait; stopping",flush=True)
+                        raise
+                    delay=max(delay,requested)
+            print(f"Pinned image pull retry {attempt}/4; {'registry cooldown' if limited else 'transient backoff'} {delay}s",flush=True)
+            time.sleep(delay)
 
 def start_parent():
     # One parent router for Nitro and the existing handoff helpers.
