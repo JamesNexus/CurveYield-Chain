@@ -705,3 +705,5 @@ if __name__=="__main__":
 # 2026-12-23: replace over-budget manual sync with verified published bootstrap; no fee changes.
 
 # Restart with bounded external-health reporting; parent RPC behavior unchanged.
+
+# Bounded publication attempt using accepted snapshot and unchanged parent fee policy.
