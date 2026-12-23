@@ -180,3 +180,26 @@ journal and full batch watermark across all transitions. Test notification
 loss, duplicate delivery, coalescing, reconnect, coordinator reset, journal
 advance during handoff, and notification failure without altering the journal's
 existing acceptance semantics.
+
+
+## Batch publishing must not interrupt hot sequencer rotation
+
+Use the native Nitro separate batch-poster role after the HA feed and
+coordinator are qualified. A posting operation must not require the only
+active sequencer to terminate or close public RPC, and the batch poster must
+never be an eligible sequencer in the priority list. Keep existing parent
+signing credentials confined to one verified posting authority. Use its own
+durable outstanding publication target derived from the four logical
+positions; successors inherit it even if a previous attempt deferred or
+partially completed. The native batch poster follows shared sequencer state
+and publishes only an outstanding eligible target when the live on-chain
+Arbitrum minimum is readable and the base fee is at that floor. The strict
+existing priority cap remains 100000 wei. An ambiguous receipt or stale
+authority blocks retries, not the read-only/public RPC queue. No extra
+standing posting authority or dedicated paid runner is assumed.
+
+The current production handoff's cold publication window is not the accepted
+HA design. Qualify native sequencer authority and feed plus an independent
+read-only/unsigned publication rehearsal before enabling posting on the new
+topology. The existing durable journal and parent canonical reconciliation
+remain mandatory.
