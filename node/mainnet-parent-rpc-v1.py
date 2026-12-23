@@ -699,3 +699,5 @@ if __name__=="__main__":
 # 2026-12-23: operator-approved journal recovery trigger; no runtime configuration change.
 
 # 2026-12-23: operator-approved manual publication of the verified retained block-152 snapshot.
+
+# 2026-12-23: operator-approved replacement of stalled journal recovery using bounded receipt reconciliation.
