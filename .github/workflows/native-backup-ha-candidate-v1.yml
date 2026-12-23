@@ -1,6 +1,15 @@
 name: Native backup runtime (manual candidate)
 on:
   workflow_dispatch:
+    inputs:
+      persistent:
+        description: Run persistent backup service after qualification
+        type: boolean
+        default: false
+      retry_count:
+        description: Bounded consecutive recovery count
+        type: number
+        default: 0
   push:
     branches: [full-backup-ha-candidate-20261223]
     paths: ['.github/workflows/native-backup-ha-candidate-v1.yml']
@@ -12,12 +21,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate:
-    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Launch bounded backup after verified native primary enrollment')
+    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Launch bounded backup after verified native primary enrollment' || github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: ${{ (inputs.persistent || (github.event_name == 'push' && github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')) && 360 || 18 }}
     env:
       GH_TOKEN: ${{ github.token }}
       BACKUP_HA_CANDIDATE: '1'
+      BACKUP_PERSISTENT: ${{ (inputs.persistent || (github.event_name == 'push' && github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')) && '1' || '0' }}
       CURVEYIELD_PARENT_STATE_RESTORE: '1'
       CURVEYIELD_SPARSE_PARENT_RANGE: '1'
       MAINNET_CONFIG: bridge/config-v104.json
@@ -117,3 +127,33 @@ jobs:
           retention-days: 30
 
 # Live qualification exits immediately on verified readiness.
+
+  successor:
+    needs: candidate
+    if: ${{ always() && github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223' && (inputs.persistent || (github.event_name == 'push' && github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')) && (needs.candidate.result == 'success' || needs.candidate.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESULT: ${{ needs.candidate.result }}
+      RETRY_COUNT: ${{ inputs.retry_count || 0 }}
+    steps:
+      - name: Queue next backup only after previous runner has stopped
+        run: |
+          set -euo pipefail
+          [[ "$RETRY_COUNT" =~ ^[0-9]+$ ]]
+          if [ "$RESULT" = failure ]; then
+            retry=$((RETRY_COUNT+1))
+            if [ "$retry" -gt 2 ]; then
+              echo "Bounded backup recovery limit reached; durable failure requires diagnosis."
+              exit 0
+            fi
+            sleep 15
+          else
+            retry=0
+          fi
+          gh workflow run native-backup-ha-candidate-v1.yml --repo "$GITHUB_REPOSITORY" --ref full-backup-ha-candidate-20261223 -f persistent=true -f retry_count="$retry"
+          echo "Successor dispatch accepted; workflow concurrency prevents overlapping backup runners."

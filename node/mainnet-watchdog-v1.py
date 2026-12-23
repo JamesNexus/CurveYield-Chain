@@ -6,6 +6,8 @@ def budget(policy,phase,label,serving=False):
     name=group(label)
     if policy["mode"] not in ("testing","production"): raise ValueError("invalid watchdog mode")
     multiplier=policy[policy["mode"]+"_multiplier"]
+    if name=="Backup scheduled service slot":
+        return 18000*multiplier,"explicit planned 300-minute backup service slot"
     if name=="Backup initial qualification":
         return 40,"explicit readiness qualification cap; no fixed wait"
     if name in policy["stage_seconds"]:
