@@ -39,22 +39,35 @@ def same(a,b):return isinstance(a,str) and a.lower()==b.lower()
 class Evidence:
     def __init__(self,path,poster,inbox,nonce):
         self.path=path;self.poster=poster;self.inbox=inbox;self.nonce=nonce
-        self.lock=threading.Lock();self.estimates=[];self.unsigned=None;self.blocked=0
+        self.lock=threading.Lock();self.estimates=[];self.attempts=[];self.unsigned=None;self.blocked=0
     def save(self):
         tmp=self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"estimates":self.estimates,"unsigned":self.unsigned,
+        tmp.write_text(json.dumps({"estimates":self.estimates,"estimateAttempts":self.attempts,"unsigned":self.unsigned,
                                    "blockedWriteRequests":self.blocked,"signedOrBroadcast":False},indent=2)+"\n")
         tmp.replace(self.path)
     def capture_estimate(self,req,res):
-        if req.get("method")!="eth_estimateGas" or "result" not in res:return
+        if req.get("method")!="eth_estimateGas":return
         a=(req.get("params") or [{}])[0]
-        if not isinstance(a,dict) or not same(a.get("from"),self.poster) or not same(a.get("to"),self.inbox):return
-        try:g=number(res["result"])
-        except (TypeError,ValueError):return
-        if not g:return
-        # Never retain calldata, transaction bytes, RPC URLs, or full requests.
+        matches=isinstance(a,dict) and same(a.get("from"),self.poster) and same(a.get("to"),self.inbox)
+        err=res.get("error") or {}
+        msg=str(err.get("message","")).lower()
+        category=next((k for k,patterns in (
+          ("insufficient_funds",("insufficient funds","balance")),
+          ("reverted",("execution reverted","revert")),
+          ("rate_limit",("rate limit","429","quota")),
+          ("transport",("timeout","unavailable","503")),
+        ) if any(p in msg for p in patterns)),"other_error" if err else "none")
+        row={"matchedPosterAndInbox":matches,"success":"result" in res,"errorCode":err.get("code"),"category":category,"observedAt":time.time()}
+        if isinstance(a,dict) and "maxFeePerGas" in a:
+            try:row["estimatedAtMaxFeeWei"]=number(a["maxFeePerGas"])
+            except (TypeError,ValueError):pass
         with self.lock:
-            self.estimates.append({"gas":g,"observedAt":time.time()});self.estimates=self.estimates[-30:];self.save()
+            self.attempts.append(row);self.attempts=self.attempts[-60:]
+            if matches and "result" in res:
+                try:g=number(res["result"])
+                except (TypeError,ValueError):g=0
+                if g:self.estimates.append({"gas":g,"observedAt":time.time()});self.estimates=self.estimates[-30:]
+            self.save()
     def reject_sign(self,req):
         # Record only public address identity and numerical quote fields; ALWAYS reject.
         if req.get("method")=="eth_signTransaction":
@@ -157,7 +170,7 @@ def main():
         pending=m.h.num(m.RPC,"eth_getTransactionCount",[m.poster,"pending"])
         assert count==rel["batch"]+1,"parent published checkpoint has changed; do not quote stale snapshot"
         assert nonce==pending,"poster has pending transaction; quote scope ambiguous"
-        ev.nonce=nonce
+        ev.nonce=nonce;ev.save()
         summary.update(parentBatchCount=count,posterNonce=nonce,posterPendingNonce=pending,posterBalanceWei=m.h.num(m.RPC,"eth_getBalance",[m.poster,"latest"]))
         save()
         signer=server(4001,handler_for(ev.reject_sign,"/"))
@@ -166,9 +179,10 @@ def main():
         cfg["chain"]["info-files"]=["/etc/curveyield/chain-info.json"]
         cfg["persistent"]["chain"]="/var/lib/curveyield/chain"
         cfg["persistent"]["global-config"]="/var/lib/curveyield/global"
-        cfg["node"]["sequencer"]=False;cfg["node"]["delayed-sequencer"]["enable"]=False
+        cfg["node"]["sequencer"]=True;cfg["node"]["delayed-sequencer"]["enable"]=False
         cfg["node"]["staker"]["enable"]=False
-        cfg["execution"]["sequencer"]["enable"]=False;cfg["execution"]["forwarding-target"]="null"
+        cfg["execution"]["sequencer"]["enable"]=True;cfg["execution"]["forwarding-target"]=""
+        cfg["log-level"]="DEBUG"
         bp=cfg["node"]["batch-poster"];bp.update({"enable":True,"max-delay":"0s","wait-for-max-delay":False,"max-empty-batch-delay":"1s"})
         bp.pop("parent-chain-wallet",None)
         cfg["node"]["staker"].pop("parent-chain-wallet",None)
@@ -194,10 +208,13 @@ def main():
             if not m.h.running():raise RuntimeError("quote-only Nitro exited")
             time.sleep(2)
         with ev.lock:estimates=list(ev.estimates);unsigned=copy.deepcopy(ev.unsigned)
+        summary.update(estimateAttempts=list(ev.attempts),unsignedFeeEnvelope=unsigned,localHead=m.h.num(m.CHILD,"eth_blockNumber"))
+        save()
+        assert summary["localHead"]==manifest["block"]["number"],"disposable node head differs from retained quote target"
         assert estimates,"no successful native estimateGas response for authorized poster/inbox"
         assert m.h.batch_count()==count and m.h.num(m.RPC,"eth_getTransactionCount",[m.poster,"latest"])==nonce,"parent state changed during quote"
+        gas=estimates[-1]["gas"];summary["gasEstimate"]=gas;save()
         price=m.h.num(m.RPC,"eth_gasPrice")
-        gas=estimates[-1]["gas"]
         summary.update(gasEstimate=gas,observedGasPriceWei=price,estimatedFeeWei=gas*price, unsignedFeeEnvelope=unsigned,
             observedAt=time.time(),parentStateUnchanged=True,status="QUOTE_ESTIMATED",quoteNotReceipt=True)
         if unsigned is not None and "maxFeePerGas" in unsigned:summary["maxEnvelopeCostWei"]=unsigned["gasLimit"]*unsigned["maxFeePerGas"]
@@ -206,6 +223,21 @@ def main():
         summary.update(status="NOT_QUOTED",errorType=type(e).__name__,reason=str(e) if isinstance(e,AssertionError) and str(e) else "bounded quote path failed; see sanitized stage records")
         save();raise SystemExit(1)
     finally:
+        # Keep only fixed-category counts, never the raw debug stream.
+        try:
+            log_result=subprocess.run(["docker","logs","--tail","800",m.h.NODE],capture_output=True,text=True,timeout=10)
+            logs=(log_result.stdout+log_result.stderr).lower()
+            patterns={"batch_nil":"batchposter: batch nil","batch_behind_or_lock":"not posting batches right now",
+                      "batch_post_error":"error posting batch","gas_estimation_failed":"gas estimation",
+                      "insufficient_funds":"insufficient funds","nonce_error":"nonce too high",
+                      "accumulator_missing":"accumulator not found","parent_rpc_failure":"parent rpc",
+                      "syncing":"syncing","batch_correctness":"checking the correctness of batch",
+                      "signing_rejected":"quote-only signer","delay_buffer":"delay buffer",
+                      "batch_size":"building batch","message_count":"message count",
+                      "sequence_number":"sequence number"}
+            summary["nitroDiagnosticCounts"]={k:logs.count(v) for k,v in patterns.items()}
+            save()
+        except (OSError,subprocess.SubprocessError):pass
         subprocess.run(["docker","rm","-f",m.h.NODE],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15,check=False)
         if signer:signer.shutdown()
         if parent:parent.shutdown()
