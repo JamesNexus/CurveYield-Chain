@@ -18,7 +18,7 @@ permissions:
   actions: read
 concurrency:
   group: native-backup-ha-candidate
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification' }}
 jobs:
   candidate:
     if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Launch bounded backup after verified native primary enrollment' || github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')
@@ -98,8 +98,8 @@ jobs:
           printf '%s  %s\n' 97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7 "$RUNNER_TEMP/cloudflared-mainnet" | sha256sum --check --status
           chmod 0500 "$RUNNER_TEMP/cloudflared-mainnet"
       # Enforce measured individual backup stage deadlines and retain tenure evidence.
-      - name: Run bounded coordinated backup readiness qualification
-        timeout-minutes: 12
+      - name: Run native backup qualification and optional service
+        timeout-minutes: ${{ (inputs.persistent || (github.event_name == 'push' && github.event.head_commit.message == 'Launch persistent coordinated backup after real qualification')) && 345 || 12 }}
         env:
           SEQUENCER_LIST: ${{ secrets.SEQUENCER_LIST }}
           MAINNET_TUNNEL_TOKEN: ${{ secrets.MAINNET_TUNNEL_TOKEN }}

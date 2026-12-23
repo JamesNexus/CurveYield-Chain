@@ -204,7 +204,7 @@ def run_backup():
             # Qualification is complete. Service is a separate planned slot,
             # not an unfinished startup check.
             h.heartbeat_stage("Backup scheduled service slot")
-            h.heartbeat_update(serving=True,stage_deadline_seconds=18000)
+            h.heartbeat_update(serving=True,stage_deadline_seconds=36000)
             slot_end=time.monotonic()+18000
             last_mode=None
             next_report=0
