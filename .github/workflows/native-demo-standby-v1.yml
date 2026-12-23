@@ -73,7 +73,13 @@ jobs:
           def transfer(port,cycle,role):
               # Official local demo helper, synthetic test chain only.
               before=balance(port)
-              subprocess.run(["./test-node.bash","script","send-l2","--to","address_"+recipient],check=True,timeout=40,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              endpoint="ws://sequencer_c:8548" if role=="backup" else "ws://sequencer_b:8548"
+              result=subprocess.run(["./test-node.bash","script","--l2url",endpoint,"send-l2","--ethamount","0.01","--to","address_"+recipient,"--wait"],check=False,timeout=40,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
+              if result.returncode:
+                  low=result.stderr.lower()
+                  classes={"connection":("connection refused","econnrefused","websocket"),"usage":("unknown argument","unknown option","missing required"),"funding":("insufficient funds",),"rpc":("rpc error","json-rpc","server error"),"timeout":("timeout","timed out")}
+                  out["events"].append({"stage":"synthetic_transfer_failed","role":role,"exit":result.returncode,"classes":[k for k,words in classes.items() if any(x in low for x in words)]})
+                  raise RuntimeError("local helper transaction failed")
               deadline=time.monotonic()+30
               while time.monotonic()<deadline:
                   after=balance(port)
