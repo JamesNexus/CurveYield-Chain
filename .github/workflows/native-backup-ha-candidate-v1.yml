@@ -5,7 +5,7 @@ on:
     branches: [full-backup-ha-candidate-20261223]
     paths: ['.github/workflows/native-backup-ha-candidate-v1.yml']
 permissions:
-  contents: read
+  contents: write
   actions: read
 concurrency:
   group: native-backup-ha-candidate
@@ -88,7 +88,7 @@ jobs:
           printf '%s  %s\n' 97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7 "$RUNNER_TEMP/cloudflared-mainnet" | sha256sum --check --status
           chmod 0500 "$RUNNER_TEMP/cloudflared-mainnet"
       # Enforce measured individual backup stage deadlines and retain tenure evidence.
-      - name: Run bounded coordinated backup candidate
+      - name: Run bounded coordinated backup readiness qualification
         timeout-minutes: 12
         env:
           SEQUENCER_LIST: ${{ secrets.SEQUENCER_LIST }}
@@ -115,3 +115,5 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
+
+# Live qualification exits immediately on verified readiness.

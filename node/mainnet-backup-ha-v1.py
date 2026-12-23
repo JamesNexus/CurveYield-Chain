@@ -168,22 +168,38 @@ def run_backup():
         stop_origin=h.start_origin(token)
         if not stop_origin:raise SystemExit("Backup origin unavailable")
         state=None
-        # Candidate bounded run; scheduling, durable own snapshot continuation,
-        # and production cutover need live qualification before release.
-        h.heartbeat_stage("Backup bounded tenure")
-        end=time.monotonic()+300
-        while time.monotonic()<end:
+        h.heartbeat_stage("Backup initial qualification")
+        # Complete once an actual native standby or elected, reconciled node is proved.
+        # No fixed five-minute idle wait; a missing prerequisite has a defined deadline.
+        qualification_seconds=40
+        h.heartbeat_update(stage_deadline_seconds=qualification_seconds)
+        deadline=time.monotonic()+qualification_seconds
+        started=time.monotonic()
+        verified=None
+        while time.monotonic()<deadline:
             mode=tenure.tick()
             if mode!=state:
-                event={"run":os.environ["GITHUB_RUN_ID"],"chainId":7333,"mode":mode,"epoch":time.time(),"elapsedSeconds":round(300-(end-time.monotonic()),3)}
+                event={"run":os.environ["GITHUB_RUN_ID"],"chainId":7333,"mode":mode,"epoch":time.time(),"elapsedSeconds":round(time.monotonic()-started,3)}
                 h.E.mkdir(parents=True,exist_ok=True)
                 with (h.E/"native-backup-tenure-events.jsonl").open("a") as stream:
                     stream.write(json.dumps(event,sort_keys=True)+"\n")
                     stream.flush()
                 print("Native backup tenure:",mode,flush=True)
                 state=mode
+            if mode in ("chosen_ready","standby") and h.synchronized():
+                height=h.h.num(h.CHILD,"eth_blockNumber")
+                if mode=="chosen_ready" and (not chosen() or tenure.journal is None or not tenure.journal.admitting):
+                    continue
+                if mode=="standby" and chosen():
+                    continue
+                verified={"status":"qualified_"+mode,"mode":mode,"chainId":7333,"childHeight":height,"syncVerified":True,"journalReady":bool(mode=="chosen_ready"),"elapsedSeconds":round(time.monotonic()-started,3)}
+                break
             time.sleep(.25)
-        if state in ("reconciliation_failed","reconciliation_backoff"):raise SystemExit("Backup journal reconciliation remains incomplete")
+        if verified is None:
+            raise SystemExit("Backup qualification deadline reached before verified native readiness")
+        h.heartbeat_stage("Publish backup qualification receipt")
+        h.record("native-backup-qualification",verified)
+        print("Native backup qualification completed:",verified["mode"],"child height",verified["childHeight"],flush=True)
         h.heartbeat_stage("Backup close tenure")
         tenure.close();tenure=None
         if stop_origin:stop_origin();stop_origin=None

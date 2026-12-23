@@ -6,8 +6,8 @@ def budget(policy,phase,label,serving=False):
     name=group(label)
     if policy["mode"] not in ("testing","production"): raise ValueError("invalid watchdog mode")
     multiplier=policy[policy["mode"]+"_multiplier"]
-    if name=="Backup bounded tenure":
-        return 300*multiplier,"explicit bounded backup tenure window"
+    if name=="Backup initial qualification":
+        return 40,"explicit readiness qualification cap; no fixed wait"
     if name in policy["stage_seconds"]:
         return policy["stage_seconds"][name]*multiplier,"measured hard stage upper bound"
     if name in policy["legacy_bounds_seconds"]:
