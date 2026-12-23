@@ -162,11 +162,31 @@ def historical_call(request):
             and isinstance(params[1],str) and bool(re.fullmatch(r"0x[0-9a-fA-F]+",params[1])))
 
 def archive_candidates(eligible,request,deadline):
-    if not historical_call(request):return eligible
-    archives=[(p,cost) for p,cost in eligible
-              if (p.name=="tenderly-archive" or p.kind=="blockpi")
-              and max(p.cool,p.next_send)<deadline-1]
-    return sorted(archives,key=lambda pair:pair[0].name!="tenderly-archive") if archives else eligible
+    # Public reads first. A healthy public endpoint that is briefly busy
+    # remains preferred; never spend private quota just because a public
+    # request is already in flight. Exhausted/disabled/per-request failed
+    # endpoints were removed by the scheduler before this function.
+    public=[(p,cost) for p,cost in eligible
+            if p.kind=="public" and max(p.cool,p.next_send)<deadline-1]
+    pool=public or eligible
+    if request.get("method")=="eth_getLogs":
+        params=request.get("params") or []
+        f=params[0] if params and isinstance(params[0],dict) else {}
+        a,b=f.get("fromBlock"),f.get("toBlock")
+        if isinstance(a,str) and isinstance(b,str) and a.startswith("0x") and b.startswith("0x"):
+            try: broad=int(b,16)>int(a,16)
+            except ValueError: broad=False
+            if broad:
+                # Only Tenderly proved filtered 128, 1024 and 5000 block
+                # queries. Prefer it; other eligible public providers remain
+                # fallbacks subject to their own limits.
+                return sorted(pool,key=lambda pair:pair[0].name!="tenderly-archive")
+    if not historical_call(request):return pool
+    # Stable ordering retains rotation between qualified archive providers.
+    # Other public endpoints remain fallbacks for a particular block.
+    return sorted(pool,key=lambda pair:not (
+        pair[0].name in ("tenderly-archive","nodies-archive")
+        or pair[0].kind=="blockpi"))
 
 def retryable(response):
     err=response.get("error") or {}
@@ -225,6 +245,14 @@ class Endpoint:
         m=r["method"]
         if self.read_only and m==WRITE:return None
         if m in self.unsupported: return None
+        if self.name=="nodies-archive" and m=="eth_getLogs":
+            params=r.get("params") or []
+            f=params[0] if params and isinstance(params[0],dict) else {}
+            a,b=f.get("fromBlock"),f.get("toBlock")
+            if "blockHash" not in f and a!=b:
+                # Single-block forms verified. Range requests >=128 blocks
+                # explicitly rejected; don't fan out into hundreds of calls.
+                return None
         if self.kind=="drpc":
             # The Arbitrum dRPC reference documents the block-number form.
             if m=="eth_getBlockReceipts" and r.get("params") and len(str(r["params"][0]))==66:
@@ -433,10 +461,12 @@ class Router:
             seen.add(identity)
             self.endpoints.append(Endpoint(name,url,kind,primary))
         # Independently tested public parent read endpoints. Tenderly alone
-        # passed the historical inbox state call in the nine-provider probe.
+        # passed the historical inbox state call in the initial probe; Nodies also
+        # passed the bounded public archive/read qualification (exact node probe pending).
         # They must never receive signed parent transaction envelopes.
         for name,url in (
             ("tenderly-archive","https://arbitrum.gateway.tenderly.co"),
+            ("nodies-archive","https://arb-pokt.nodies.app"),
             ("drpc-public","https://arbitrum.drpc.org"),
             ("1rpc","https://public.1rpc.io/arb"),
             ("blockreq","https://arbitrum-one-rpc.blockreq.com/v1/rpc/public"),
@@ -732,7 +762,7 @@ class Router:
                              (r.get("error") or {}).get("code") in (15,31)))
                 # dRPC range/result caps and free-tier timeouts are
                 # provider-specific, not terminal errors for the caller.
-                provider_rejected=p.kind=="drpc" and r is not None and (r.get("error") or {}).get("code") in (35,37,"37",38,40,46,48,51,29,13,1,2)
+                provider_rejected=(p.kind=="drpc" or (p.name=="drpc-public" and t.request["method"]!=WRITE)) and r is not None and (r.get("error") or {}).get("code") in (35,37,"37",38,40,46,48,51,29,13,1,2)
                 if r is not None and not quota_error(r) and not access_unavailable and not limited_item and not provider_rejected and not retryable(r):
                     t.finish(r)
                     continue
