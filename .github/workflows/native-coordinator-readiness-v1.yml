@@ -1,0 +1,51 @@
+name: Existing coordinator readiness
+on:
+  push:
+    branches: [full-backup-ha-candidate-20261223, successor-snapshot-repair-candidate-20261223]
+    paths: ['.github/workflows/native-coordinator-readiness-v1.yml']
+permissions:
+  contents: read
+jobs:
+  verify-existing-coordinator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Install Redis protocol client
+        run: python3 -m pip install --quiet redis==5.2.1
+      - name: Verify existing coordinator read access without exposing connection details
+        env:
+          COORDINATOR_URI: ${{ secrets.SEQUENCER_LIST }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          import redis
+          from urllib.parse import urlsplit
+          receipt={"scope":"existing owner-provisioned coordinator; read-only","reachable":False,"priority_configured":False,"two_distinct_priorities":False,"chosen_present":False}
+          try:
+              uri=os.environ.get("COORDINATOR_URI","").strip()
+              if not uri:
+                  raise ValueError("missing_configuration")
+              if urlsplit(uri).scheme!="rediss":
+                  raise ValueError("tls_uri_required")
+              client=redis.Redis.from_url(uri,socket_connect_timeout=5,socket_timeout=5,ssl_cert_reqs="required")
+              receipt["reachable"]=bool(client.ping())
+              raw=client.get("coordinator.priorities")
+              entries=raw.decode("utf-8").split(",") if raw else []
+              receipt["priority_configured"]=bool(entries)
+              receipt["two_distinct_priorities"]=len(entries)>=2 and len(entries)==len(set(entries)) and all(entries)
+              receipt["chosen_present"]=bool(client.get("coordinator.chosen"))
+              receipt["status"]="coordinator_reachable"
+          except Exception as exc:
+              receipt["status"]="coordinator_not_verified"
+              receipt["error_class"]=type(exc).__name__
+          print(json.dumps(receipt,sort_keys=True))
+          os.makedirs("evidence",exist_ok=True)
+          with open("evidence/coordinator-readiness.json","w") as f: json.dump(receipt,f,indent=2)
+          if not receipt["reachable"]: raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coordinator-readiness-${{ github.run_id }}
+          path: evidence/coordinator-readiness.json
+          if-no-files-found: warn
