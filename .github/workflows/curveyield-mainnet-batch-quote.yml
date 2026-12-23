@@ -1,0 +1,94 @@
+name: CurveYield read-only batch quote v1
+on:
+  workflow_dispatch:
+  push:
+    branches: [mainnet-transaction-journal-v1]
+    paths: ['.github/workflows/curveyield-mainnet-batch-quote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: curveyield-batch-quote-only
+  cancel-in-progress: false
+jobs:
+  quote-only:
+    if: github.ref == 'refs/heads/mainnet-transaction-journal-v1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CAMPAIGN: ${{ github.run_id }}
+      STAGE: '1'
+      PREDECESSOR: '0'
+      MAINNET_CONFIG: bridge/config-v104.json
+      MAINNET_DEPLOYMENT: node/mainnet-launch-v1.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install existing quote dependencies and verify read-only boundary
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2
+          python3 node/mainnet-batch-quote-v1.py --self-test
+      - name: Recover exact accepted patched Nitro binary
+        id: binary
+        timeout-minutes: 2
+        run: |
+          set -Eeuo pipefail
+          trap 'rc=$?; printf "%s\n" "$rc" > evidence/binary-exit-code.txt; exit "$rc"' ERR
+          mkdir -p "$RUNNER_TEMP/mainnet-runtime"
+          python3 - <<'PY'
+          import hashlib,json,os,re,subprocess,zipfile
+          from pathlib import Path
+          config=os.environ["MAINNET_CONFIG"]
+          if not re.fullmatch(r"bridge/config-v[0-9]+\.json",config):
+              raise SystemExit("Invalid mainnet config path")
+          c=json.loads(Path(config).read_text())
+          fix=c["infrastructure"]["hosting"]["productionRuntime"]["validatorGenesisFix"]
+          a=fix["artifact"]
+          if not a:
+              raise SystemExit("Patched Nitro binary has not been built and accepted")
+          patch_hash=hashlib.sha256(Path(fix["patch"]).read_bytes()).hexdigest()
+          temp=Path(os.environ["RUNNER_TEMP"])/"mainnet-runtime"
+          archive=temp/"validator-binary.zip"
+          with archive.open("wb") as f:
+              subprocess.run(["gh","api",f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{int(a['artifactId'])}/zip"],stdout=f,check=True)
+          with archive.open("rb") as f:
+              if hashlib.file_digest(f,"sha256").hexdigest()!=a["artifactSha256"]:
+                  raise SystemExit("Patched Nitro artifact digest mismatch")
+          with zipfile.ZipFile(archive) as z:
+              manifest=json.loads(z.read("manifest.json"))
+              if (manifest["upstreamCommit"]!=fix["upstreamCommit"] or manifest["patchSha256"]!=patch_hash or manifest["binarySha256"]!=a["binarySha256"] or manifest["buildRunId"]!=a["buildRunId"]):
+                  raise SystemExit("Patched Nitro provenance mismatch")
+              binary=temp/"nitro-genesis-fixed"
+              binary.write_bytes(z.read("nitro-genesis-fixed"))
+              with binary.open("rb") as f:
+                  if hashlib.file_digest(f,"sha256").hexdigest()!=a["binarySha256"]:
+                      raise SystemExit("Patched Nitro binary digest mismatch")
+              binary.chmod(0o555)
+          archive.unlink()
+          PY
+      - name: Estimate batch on isolated retained snapshot
+        timeout-minutes: 8
+        env:
+          BLOCKPI_ARBITRUM_ONE_RPC: ${{ secrets.BLOCKPI_ARBITRUM_ONE_RPC }}
+          DRPC_ARBITRUM: ${{ secrets.DRPC_ARBITRUM }}
+          BLOCKPI_RPC_ARBITRUM: ${{ secrets.BLOCKPI_RPC_ARBITRUM }}
+          BLOCKPI_RPC_ARBITRUM2: ${{ secrets.BLOCKPI_RPC_ARBITRUM2 }}
+        run: |
+          set -euo pipefail
+          python3 node/mainnet-batch-quote-v1.py
+      - name: Stop disposable quote container only
+        if: always()
+        run: timeout 20s docker rm -f cy-mainnet-quote-only >/dev/null 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: curveyield-batch-quote-${{ github.run_id }}
+          path: |
+            evidence/quote-summary.json
+            evidence/quote-numeric-events.json
+            evidence/binary-exit-code.txt
+          if-no-files-found: warn
+          retention-days: 30
