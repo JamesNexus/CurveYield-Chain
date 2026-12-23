@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [mainnet-transaction-journal-v1]
-    paths: ['.github/workflows/curveyield-mainnet-batch-quote.yml']
+    paths: ['.github/workflows/curveyield-mainnet-batch-quote.yml', 'node/mainnet-batch-quote-v1.py']
 permissions:
   contents: read
   actions: read
@@ -82,6 +82,10 @@ jobs:
       - name: Stop disposable quote container only
         if: always()
         run: timeout 20s docker rm -f cy-mainnet-quote-only >/dev/null 2>&1 || true
+      - name: Report numerical quote and sanitized diagnostics
+        if: always()
+        run: |
+          if [ -f evidence/quote-summary.json ]; then cat evidence/quote-summary.json; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
