@@ -199,6 +199,7 @@ jobs:
           mkdir -p evidence
           trap 'rc=$?; printf "%s\n" "$rc" > evidence/dependency-exit-code.txt; exit "$rc"' ERR
           python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2
+          python3 node/mainnet-parent-rpc-v1.py --self-test-tip
       - name: Recover exact accepted patched Nitro binary
         id: binary
         timeout-minutes: 2

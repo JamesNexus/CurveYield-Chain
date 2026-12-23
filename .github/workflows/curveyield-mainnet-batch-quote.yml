@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   quote-only:
-    if: github.ref == 'refs/heads/mainnet-transaction-journal-v1'
+    if: github.ref == 'refs/heads/mainnet-transaction-journal-v1' && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Restart journal-enabled mainnet run '))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:

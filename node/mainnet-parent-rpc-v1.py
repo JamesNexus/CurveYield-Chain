@@ -16,6 +16,9 @@ import itertools, json, os, re, threading, time, urllib.request, urllib.error
 from email.utils import parsedate_to_datetime
 from collections import deque, OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from eth_account._utils.legacy_transactions import Transaction
+from eth_account.typed_transactions import TypedTransaction
+from hexbytes import HexBytes
 
 # Published BlockPI fixed-price methods; additional native methods verified through the Hub.
 # Archive-mode costs are represented in tenths of an RU: base * 13.
@@ -56,6 +59,50 @@ SERIAL = itertools.count(1)
 
 def reply(request, code, message):
     return {"jsonrpc":"2.0","id":request.get("id"),"error":{"code":code,"message":message}}
+
+# Absolute batch priority fee ceiling, in wei. Applies to the existing
+# SequencerInbox destination and does not cap the independently priced base fee.
+BATCH_INBOX=bytes.fromhex("d5ad6ca18c956772bf98d20b46d662d0b410d765")
+BATCH_TIP_MAX_WEI=100000
+
+def reject_excess_batch_tip(request):
+    if request.get("method")!=WRITE:
+        return None
+    try:
+        params=request.get("params",[])
+        if len(params)!=1 or not isinstance(params[0],str) or not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+",params[0]):
+            raise ValueError("invalid parent transaction envelope")
+        data=HexBytes(params[0])
+        typed=data[0]<0x80
+        decoded=TypedTransaction.from_bytes(data).as_dict() if typed else Transaction.from_bytes(data).as_dict()
+        destination=bytes(decoded.get("to") or b"")
+        if destination!=BATCH_INBOX:
+            return None
+        # Do not accept legacy fee envelopes for this destination because
+        # their separate priority fee is not explicitly bounded.
+        if not typed or "maxPriorityFeePerGas" not in decoded or int(decoded["maxPriorityFeePerGas"])>BATCH_TIP_MAX_WEI:
+            return reply(request,-32602,"Batch priority fee exceeds configured 100000 wei maximum")
+        return None
+    except Exception:
+        # Never include signed bytes, calldata, or a traceback in a log or response.
+        return reply(request,-32602,"Invalid parent transaction envelope for fee policy")
+
+def tip_policy_selftest():
+    import rlp
+    # Synthetic envelopes only; no private/operational signing material or network access.
+    def envelope(tip,to=BATCH_INBOX):
+        fields=[42161,0,tip,1000000000,200000,to,0,b"",[],0,1,1]
+        return {"id":1,"method":WRITE,"params":["0x02"+rlp.encode(fields).hex()]}
+    assert reject_excess_batch_tip(envelope(0)) is None
+    assert reject_excess_batch_tip(envelope(100000)) is None
+    assert reject_excess_batch_tip(envelope(100001)) is not None
+    assert reject_excess_batch_tip(envelope(50000000)) is not None
+    assert reject_excess_batch_tip(envelope(50000000,b"\x11"*20)) is None
+    legacy=[0,1000000000,200000,BATCH_INBOX,0,b"",27,1,1]
+    assert reject_excess_batch_tip({"method":WRITE,"params":["0x"+rlp.encode(legacy).hex()]}) is not None
+    assert reject_excess_batch_tip({"method":WRITE,"params":["0x1234"]}) is not None
+    assert reject_excess_batch_tip({"method":"eth_blockNumber","params":[]}) is None
+    print("8 batch tip policy cases passed; no network calls or production signatures.")
 
 def rate_error(response):
     err=response.get("error") or {}
@@ -668,7 +715,8 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             work=[]
             for r in requests:
-                handler=special(r)
+                rejected=reject_excess_batch_tip(r)
+                handler=(lambda _r, result=rejected: result) if rejected is not None else special(r)
                 work.append((r,handler,None if handler else router.submit(split_logs(r))))
             out=[]
             for request,handler,tasks in work:
@@ -692,6 +740,9 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError): pass
 
 if __name__=="__main__":
+    import sys
+    if sys.argv[1:]==["--self-test-tip"]:
+        tip_policy_selftest();sys.exit(0)
     server=ThreadingHTTPServer(("127.0.0.1",4000),Handler)
     server.router=Router()
     server.serve_forever()

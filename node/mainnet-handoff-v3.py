@@ -563,6 +563,8 @@ def runtime(active=False, flush=False, reuse_signers=False, publication_only=Fal
     cfg["node"]["delayed-sequencer"]["enable"]=active and not flush
     # Only slot B opens a publication window, after the public origin is closed.
     cfg["node"]["batch-poster"]["enable"]=active and flush
+    cfg["node"]["batch-poster"]["data-poster"]["min-tip-cap-gwei"]=0
+    cfg["node"]["batch-poster"]["data-poster"]["max-tip-cap-gwei"]=0.0001
     cfg["node"]["batch-poster"]["max-empty-batch-delay"]="1s" if flush else "0s"
     if flush:
         cfg["node"]["batch-poster"]["max-delay"]="0s"

@@ -201,6 +201,8 @@ def main():
         cfg["node"]["staker"].pop("parent-chain-wallet",None)
         bp["data-poster"]["external-signer"]={"url":"http://127.0.0.1:4001","address":m.poster,"method":"eth_signTransaction"}
         bp["data-poster"]["use-db-storage"]=False
+        bp["data-poster"]["min-tip-cap-gwei"]=0
+        bp["data-poster"]["max-tip-cap-gwei"]=0.0001
         # All node networking is local; no tunnel is started, parent requests are allowlisted reads.
         path=m.STATE/"quote-only.json";path.write_text(json.dumps(cfg));path.chmod(0o444)
         chain=m.STATE/"chain-info.json";chain.write_text(json.dumps(m.info));chain.chmod(0o444)
