@@ -39,7 +39,7 @@ class HeadNotifier:
                 # periodic fallback. No error message may contain credentials.
                 with self._condition:
                     if self._stopping:return
-                    self._condition.wait(timeout=self._retry)
+                    self._condition.wait_for(lambda:self._stopping,timeout=self._retry)
                 continue
             with self._condition:
                 if self._latest is not None and self._latest[0]==item[0]:
