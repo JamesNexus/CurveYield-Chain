@@ -599,6 +599,7 @@ class Router:
         self.log_range_high=None
         self.log_range_last=None
         self.log_range_result_count=0
+        self.log_broad_coverage={}
         self.parent_state=load_verified_parent_checkpoint()
         self.cv=threading.Condition()
         self.pool=cf.ThreadPoolExecutor(max_workers=len(self.endpoints))
@@ -624,6 +625,23 @@ class Router:
         self.log_range_first=a if self.log_range_first is None else min(a,self.log_range_first)
         self.log_range_high=b if self.log_range_high is None else max(b,self.log_range_high)
         self.log_range_last=[a,b]
+        if b>a:
+            # Aggregate actual successful coverage separately for each
+            # hashed filter; identical or overlapping windows cannot inflate
+            # progress. No filter or response payload is persisted.
+            base={k:v for k,v in f.items() if k not in ("fromBlock","toBlock")}
+            key=hashlib.sha256(json.dumps(base,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+            if key in self.log_broad_coverage or len(self.log_broad_coverage)<32:
+                metric=self.log_broad_coverage.setdefault(key,{"spans":[],"successful":0,"duplicates":0})
+                spans=metric["spans"]
+                old_covered=sum(y-x+1 for x,y in spans)
+                merged=[]
+                for x,y in sorted(spans+[(a,b)]):
+                    if merged and x<=merged[-1][1]+1:merged[-1]=(merged[-1][0],max(merged[-1][1],y))
+                    else:merged.append((x,y))
+                metric["successful"]+=1
+                if sum(y-x+1 for x,y in merged)==old_covered:metric["duplicates"]+=1
+                if len(merged)<=4096:metric["spans"]=merged
 
     def submit(self,requests):
         tasks=[Task(r) for r in requests]
@@ -761,7 +779,7 @@ class Router:
                 now=time.monotonic()
                 if now-self.last_summary>=60:
                     print("RPC_USAGE "+json.dumps([p.summary(now) for p in self.endpoints],separators=(",",":")),flush=True)
-                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"log_range_completed":self.log_range_completed,"log_range_duplicates":self.log_range_duplicates,"log_range_distinct_bounded":len(self.log_range_fingerprints),"log_range_first":self.log_range_first,"log_range_high":self.log_range_high,"log_range_last":self.log_range_last,"log_range_result_count":self.log_range_result_count,"queue":len(self.pending)},separators=(",",":")),flush=True)
+                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"log_range_completed":self.log_range_completed,"log_range_duplicates":self.log_range_duplicates,"log_range_distinct_bounded":len(self.log_range_fingerprints),"log_range_first":self.log_range_first,"log_range_high":self.log_range_high,"log_range_last":self.log_range_last,"log_range_result_count":self.log_range_result_count,"broad_coverage":[{"successful":v["successful"],"duplicates":v["duplicates"],"first":v["spans"][0][0],"high":v["spans"][-1][1],"covered":sum(y-x+1 for x,y in v["spans"]),"spans":len(v["spans"])} for v in self.log_broad_coverage.values() if v["spans"]],"queue":len(self.pending)},separators=(",",":")),flush=True)
                     self.last_summary=now
                 if not self.pending: continue
                 self.cv.wait(BATCH_WINDOW) # coalesce concurrent Nitro requests
