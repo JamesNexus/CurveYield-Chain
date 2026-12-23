@@ -7,11 +7,12 @@ def budget(policy,phase,label,serving=False):
     if policy["mode"] not in ("testing","production"): raise ValueError("invalid watchdog mode")
     multiplier=policy[policy["mode"]+"_multiplier"]
     if name=="Backup scheduled service slot":
-        return 18000*multiplier,"explicit planned 300-minute backup service slot"
+        return 18910,"absolute 315-minute total job rotation cap with 10-second hang grace"
     if name=="Backup initial qualification":
         return 40,"explicit readiness qualification cap; no fixed wait"
     if name in policy["stage_seconds"]:
-        return policy["stage_seconds"][name]*multiplier,"measured hard stage upper bound"
+        raw=policy["stage_seconds"][name]*multiplier
+        return max(1.0,raw),("operator-approved 1-second minimum for subsecond measured stage" if raw<1.0 else "measured hard stage upper bound")
     if name in policy["legacy_bounds_seconds"]:
         return policy["legacy_bounds_seconds"][name],"existing bounded fallback pending new successful stage measurement"
     if phase=="activate" and serving: phase="finish"
