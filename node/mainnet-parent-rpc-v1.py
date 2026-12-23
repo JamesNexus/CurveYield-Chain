@@ -161,6 +161,66 @@ def historical_call(request):
     return (request.get("method")=="eth_call" and len(params)>=2
             and isinstance(params[1],str) and bool(re.fullmatch(r"0x[0-9a-fA-F]+",params[1])))
 
+def read_capability(request):
+    method=request.get("method")
+    params=request.get("params") or []
+    if method=="eth_call":
+        return method+(":historical" if historical_call(request) or (len(params)>1 and isinstance(params[1],dict)) else ":head")
+    if method=="eth_getLogs":
+        f=params[0] if params and isinstance(params[0],dict) else {}
+        a,b=f.get("fromBlock"),f.get("toBlock")
+        return method+(":hash" if "blockHash" in f else ":single" if a==b and a is not None else ":range")
+    return method
+
+def qualified_public_read(name,request):
+    # Exact capability receipts justify these limits. Do not spend a request
+    # on a provider already shown to reject this category. Ordinary head/basic
+    # reads stay eligible and all per-provider throttling stays in force.
+    cap=read_capability(request)
+    if cap=="eth_call:historical":
+        return name in ("tenderly-archive","nodies-archive","alchemy-public","thirdweb-public")
+    if cap=="eth_getLogs:hash":
+        return name in ("tenderly-archive","nodies-archive","alchemy-public","drpc-public","1rpc")
+    if cap=="eth_getLogs:range":
+        params=request.get("params") or []
+        f=params[0] if params and isinstance(params[0],dict) else {}
+        a,b=f.get("fromBlock"),f.get("toBlock")
+        if name=="tenderly-archive":return True
+        if name=="thirdweb-public" and isinstance(a,str) and isinstance(b,str) and a.startswith("0x") and b.startswith("0x"):
+            try:return 1<=int(b,16)-int(a,16)+1<=128
+            except ValueError:return False
+        return False
+    return True
+
+def gated_read_candidates(ordered,task,now,allow_private=False):
+    # Every capable public provider needs two consecutive genuine failures
+    # before a private read may be considered. A busy provider is not a failure.
+    cap=read_capability(task.request)
+    qualified=[]
+    for p in ordered:
+        cost=p.price(task.request)
+        if not p.disabled and cost is not None and cost<=p.units:
+            qualified.append((p,cost))
+    public=[(p,cost) for p,cost in qualified if p.kind=="public"]
+    in_time=[(p,cost) for p,cost in public if max(p.cool,p.next_send)<task.until-1
+             and task.public_attempts.get(p.name,0)<2]
+    if in_time:
+        return archive_candidates(in_time,task.request,task.until)
+    all_failed=bool(public) and all(max(p.public_failures.get(cap,0),p.public_unavailable)>=2 for p,_ in public)
+    if allow_private and all_failed:
+        return [(p,cost) for p,cost in qualified if p.kind!="public" and p.name not in task.tried]
+    return []
+
+def record_public_outcome(p,task,response,failed):
+    if p.kind!="public":return
+    cap=read_capability(task.request)
+    if failed:
+        p.public_failures[cap]=min(2,p.public_failures.get(cap,0)+1)
+        task.public_attempts[p.name]=task.public_attempts.get(p.name,0)+1
+    else:
+        p.public_failures[cap]=0
+        p.public_unavailable=0
+
 def archive_candidates(eligible,request,deadline):
     # Public reads first. A healthy public endpoint that is briefly busy
     # remains preferred; never spend private quota just because a public
@@ -185,7 +245,7 @@ def archive_candidates(eligible,request,deadline):
     # Stable ordering retains rotation between qualified archive providers.
     # Other public endpoints remain fallbacks for a particular block.
     return sorted(pool,key=lambda pair:not (
-        pair[0].name in ("tenderly-archive","nodies-archive")
+        pair[0].name in ("tenderly-archive","nodies-archive","alchemy-public","thirdweb-public")
         or pair[0].kind=="blockpi"))
 
 def retryable(response):
@@ -223,6 +283,10 @@ class Endpoint:
         self.verified=False
         self.busy=False
         self.unsupported=set()
+        self.unsupported_capabilities=set()
+        self.public_failures={}
+        self.public_unavailable=0
+        self.method_counts={}
         self.reported=set()
         self.send_rate=HTTP_RATE_PER_SLOT
         self.rate_limit_events=0
@@ -244,7 +308,7 @@ class Endpoint:
     def price(self,r):
         m=r["method"]
         if self.read_only and m==WRITE:return None
-        if m in self.unsupported: return None
+        if m in self.unsupported or (self.kind=="public" and (read_capability(r) in self.unsupported_capabilities or not qualified_public_read(self.name,r))): return None
         if self.name=="nodies-archive" and m=="eth_getLogs":
             params=r.get("params") or []
             f=params[0] if params and isinstance(params[0],dict) else {}
@@ -400,7 +464,17 @@ def read_cache_policy(request):
     elif method=="eth_getBlockByHash" and len(params)==2 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=60
     elif method=="eth_getBlockReceipts" and len(params)==1 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=60
     elif method=="eth_getLogs" and len(params)==1 and isinstance(params[0],dict) and isinstance(params[0].get("blockHash"),str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]["blockHash"]): ttl=60
-    if not ttl: return None,0
+    if not ttl:
+        # Coalesce concurrent identical fixed-reference read requests without
+        # retaining results across time or reorgs. Never cache mutable nonces,
+        # balance/fee estimates, latest eth_call, pending or signed writes.
+        fixed=lambda v:isinstance(v,str) and bool(re.fullmatch(r"0x[0-9a-fA-F]+",v))
+        coalesce_only=(
+            (method=="eth_call" and historical_call(request)) or
+            (method=="eth_getBlockByNumber" and len(params)==2 and fixed(params[0])) or
+            (method in ("eth_getTransactionReceipt","eth_getTransactionByHash") and len(params)==1 and isinstance(params[0],str) and bool(re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]))) or
+            (method=="eth_getLogs" and len(params)==1 and isinstance(params[0],dict) and fixed(params[0].get("fromBlock")) and fixed(params[0].get("toBlock"))))
+        if not coalesce_only:return None,0
     return (method,json.dumps(params,sort_keys=True,separators=(",",":"))),ttl
 
 def cacheable_result(request,response):
@@ -425,6 +499,7 @@ class Task:
         self.future=cf.Future()
         self.until=time.monotonic()+22
         self.tried=set()
+        self.public_attempts={}
         self.last=None
         self.transient_seen=False
         self.retried_after_cooldown=False
@@ -467,6 +542,8 @@ class Router:
         for name,url in (
             ("tenderly-archive","https://arbitrum.gateway.tenderly.co"),
             ("nodies-archive","https://arb-pokt.nodies.app"),
+            ("alchemy-public","https://arb-mainnet.g.alchemy.com/public"),
+            ("thirdweb-public","https://42161.rpc.thirdweb.com"),
             ("drpc-public","https://arbitrum.drpc.org"),
             ("1rpc","https://public.1rpc.io/arb"),
             ("blockreq","https://arbitrum-one-rpc.blockreq.com/v1/rpc/public"),
@@ -517,7 +594,7 @@ class Router:
         with self.cv:
             if self.inflight_reads.get(key) is t: self.inflight_reads.pop(key,None)
             response=future.result()
-            if cacheable_result(t.original,response):
+            if ttl>0 and cacheable_result(t.original,response):
                 value=response["result"]
                 if len(json.dumps(value,separators=(",",":")).encode())<=CACHE_MAX_RESULT_BYTES:
                     self.cache[key]=(time.monotonic()+ttl,value)
@@ -640,11 +717,19 @@ class Router:
                             continue
                     ordered=self.endpoints[self.cursor:]+self.endpoints[:self.cursor]
                     eligible=[]
-                    for p in ordered:
-                        if p.disabled or p.name in t.tried: continue
-                        cost=p.price(t.request)
-                        if cost is None or cost>p.units: continue
-                        eligible.append((p,cost))
+                    if t.request["method"]!=WRITE:
+                        # User confirmed private allowances exhausted. Leave disabled
+                        # until a durable per-account budget is connected/authorized.
+                        eligible=gated_read_candidates(ordered,t,now,allow_private=False)
+                        if not eligible:
+                            t.finish(reply(t.original,-32002,"Public capability unavailable; private reads suspended"))
+                            continue
+                    else:
+                        for p in ordered:
+                            if p.disabled or p.name in t.tried: continue
+                            cost=p.price(t.request)
+                            if cost is None or cost>p.units: continue
+                            eligible.append((p,cost))
                     if not eligible:
                         # Permit one delayed read retry only after alternatives
                         # have failed, without extending the request deadline.
@@ -726,6 +811,9 @@ class Router:
                     return max(cost,13*BLOCKPI[m]*size_multiplier(m,response_size))
                 use[2]=sum(billed(t,cost) for t,cost in group)
             p.total_calls+=use[1]
+            for request in requests:
+                label=read_capability(request)
+                p.method_counts[label]=p.method_counts.get(label,0)+1
             p.total_units+=use[2]
             p.total_errors+=sum(1 for req in requests if "result" not in results.get(req["id"],{}))
             quota_exhausted=any(quota_error(r) or (p.kind=="drpc" and (r.get("error") or {}).get("code") in (37,"37")) for r in results.values())
@@ -739,6 +827,11 @@ class Router:
                 self.cv.notify_all()
                 return
             if quota_exhausted: p.disable("monthly request quota exhausted")
+            elif access_unavailable and p.kind=="public" and (probe or all(t.request["method"]!=WRITE for t,_ in group)):
+                # Requalification is demand-driven after a bounded cooldown;
+                # no constant polling and no retry against explicit quota exhaustion.
+                p.verified=False
+                p.cool=max(p.cool,now+120,retry_after+now)
             elif access_unavailable: p.disable("provider access unavailable")
             elif limited: p.limited(now,retry_after)
             elif not results:
@@ -750,12 +843,15 @@ class Router:
                 value=results.get(probe["id"],{}).get("result")
                 if value=="0xa4b1":
                     p.verified=True
+                    if p.kind=="public":p.public_unavailable=0
                     key,ttl=read_cache_policy({"method":"eth_chainId","params":[]})
                     self.cache[key]=(now+ttl,value)
                     print(p.name,"Arbitrum One ready",flush=True)
                 elif value is not None:
                     p.disable("wrong chain ID")
-                elif not limited and not p.disabled: p.cool=max(p.cool,now+2)
+                else:
+                    if p.kind=="public":p.public_unavailable=min(2,p.public_unavailable+1)
+                    if not limited and not p.disabled:p.cool=max(p.cool,now+2)
             for t,_ in group:
                 r=results.get(t.request["id"])
                 limited_item=r is not None and (rate_error(r) or (p.kind=="drpc" and
@@ -764,13 +860,16 @@ class Router:
                 # provider-specific, not terminal errors for the caller.
                 provider_rejected=(p.kind=="drpc" or (p.name=="drpc-public" and t.request["method"]!=WRITE)) and r is not None and (r.get("error") or {}).get("code") in (35,37,"37",38,40,46,48,51,29,13,1,2)
                 if r is not None and not quota_error(r) and not access_unavailable and not limited_item and not provider_rejected and not retryable(r):
+                    if p.kind=="public" and t.request["method"]!=WRITE:record_public_outcome(p,t,r,False)
                     t.finish(r)
                     continue
+                if p.kind=="public" and t.request["method"]!=WRITE:record_public_outcome(p,t,r,True)
                 t.last=r or reply(t.original,-32002,"Parent upstream unavailable")
                 if r is None or (r.get("error") or {}).get("code") not in (-32601,-32602):
                     t.transient_seen=True
                 if r is not None and (r.get("error") or {}).get("code")==-32601 and not archive_error(r):
-                    p.unsupported.add(t.request["method"])
+                    if p.kind=="public" and t.request["method"]!=WRITE:p.unsupported_capabilities.add(read_capability(t.request))
+                    else:p.unsupported.add(t.request["method"])
                 # A read gets at most one attempt at each provider per request.
                 # Preserve the existing same-bytes write retry policy.
                 if t.request["method"]!=WRITE or not limited or (r is not None and not limited_item):
