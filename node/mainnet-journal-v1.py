@@ -51,19 +51,28 @@ def err(r,code,message):
     return {"jsonrpc":"2.0","id":r.get("id"),"error":{"code":code,"message":message}}
 
 class Journal:
-    def __init__(self, child, temp, read_only=False, canonical_remote=None):
+    def __init__(self, child, temp, read_only=False, canonical_remote=None, canonical_checkout=None, writer_authorized=None):
         self.child=child
         self.read_only=bool(read_only)
-        if canonical_remote is not None and (not self.read_only or canonical_remote!="https://github.com/curveyield3/CurveYield-Chain.git"):
+        self.writer_authorized=writer_authorized
+        self.checkout=pathlib.Path(canonical_checkout).resolve() if canonical_checkout is not None else None
+        canonical="https://github.com/curveyield3/CurveYield-Chain.git"
+        if canonical_remote is not None and (not self.read_only or canonical_remote!=canonical or self.checkout is not None):
             raise JournalError("Canonical remote is only permitted for read-only standby reconciliation")
+        if self.checkout is not None:
+            if self.read_only or not callable(self.writer_authorized):
+                raise JournalError("Shared journal writer requires native authority check")
+            origin=git(["remote","get-url","origin"],self.checkout).removesuffix(".git")
+            if origin!=canonical.removesuffix(".git"):
+                raise JournalError("Shared journal checkout origin is not canonical")
         self.work=pathlib.Path(temp)/"mainnet-journal"
         self.lock=threading.RLock()
         self.heavy_reads=threading.BoundedSemaphore(2)
         self.admitting=False
         self.pending_update=None
         self.notifier=None
-        git(["fetch","--no-tags","--depth=1",canonical_remote or "origin","refs/heads/"+BRANCH])
-        git(["worktree","add","--detach",str(self.work),"FETCH_HEAD"])
+        git(["fetch","--no-tags","--depth=1",canonical_remote or "origin","refs/heads/"+BRANCH],self.checkout)
+        git(["worktree","add","--detach",str(self.work),"FETCH_HEAD"],self.checkout)
         self.root=self.work/ROOT
         marker=json.loads((self.root/"journal.json").read_text())
         genesis=self.read("eth_getBlockByNumber",["0x0",False])
@@ -85,7 +94,20 @@ class Journal:
         self.head=git(["rev-parse","HEAD"],self.work)
         print(f"Loaded {len(self.entries)} durable transaction intents",flush=True)
 
+    def require_writer_authority(self):
+        if self.read_only:
+            raise JournalError("Read-only standby cannot write the journal")
+        if self.writer_authorized is not None:
+            try: authorized=self.writer_authorized() is True
+            except Exception: authorized=False
+            if not authorized:
+                self.admitting=False
+                raise JournalError("Native writer authority unavailable")
+
     def rpc(self, payload):
+        requests=payload if isinstance(payload,list) else [payload]
+        if any(isinstance(r,dict) and r.get("method")=="eth_sendRawTransaction" for r in requests):
+            self.require_writer_authority()
         if self.read_only:
             requests=payload if isinstance(payload,list) else [payload]
             if not all(isinstance(r,dict) and r.get("method") in READS for r in requests):
@@ -121,6 +143,7 @@ class Journal:
     def flush(self):
         v=self.pending_update
         if v is None: return
+        self.require_writer_authority()
         path=ROOT/"entries"/f'{v["sequence"]:016d}.json'
         dest=self.work/path
         dest.parent.mkdir(parents=True,exist_ok=True)
@@ -132,6 +155,7 @@ class Journal:
         commit=git(["rev-parse","HEAD"],self.work)
         for attempt in range(3):
             try:
+                self.require_writer_authority()
                 git(["push","origin","HEAD:refs/heads/"+BRANCH],self.work)
                 break
             except (JournalError,subprocess.TimeoutExpired):
@@ -155,7 +179,7 @@ class Journal:
             except Exception: pass # Notification never changes durable journal outcomes.
 
     def persist(self,v):
-        if self.read_only: raise JournalError("Read-only standby cannot persist journal changes")
+        self.require_writer_authority()
         # No raw write can proceed until the intent/outcome is confirmed in Git.
         # Retain local unresolved commit state so transient GitHub failures can
         # be retried on the next request without requiring a node restart.
@@ -247,7 +271,7 @@ class Journal:
         print("Recovered signed transaction "+v["hash"],flush=True)
 
     def recover(self, progress=None, seconds=68, verify_only=False):
-        if self.read_only and not verify_only: raise JournalError("Read-only standby must verify without replay")
+        if not verify_only: self.require_writer_authority()
         # The local node already supports JSON-RPC batches. Reconcile receipts
         # for accepted entries in bounded read-only groups; the existing
         # per-entry path is unchanged for missing or non-accepted entries.
@@ -309,6 +333,7 @@ class Journal:
         with self.lock:
             if not self.admitting: return err(r,-32002,"Durable transaction journal unavailable")
             try:
+                self.require_writer_authority()
                 self.flush()
                 # Uncertain intents stay durable and are reconciled on boot.
                 # Do not scan or wait for earlier receipts on the normal write path.
@@ -325,7 +350,7 @@ class Journal:
                 return err(r,-32002,"Journal submission incomplete; check transaction receipt")
 
     def start(self):
-        if self.read_only: raise JournalError("Read-only standby cannot start a public write journal")
+        self.require_writer_authority()
         journal=self
         try:
             from mainnet_journal_notify import configured_notifier
