@@ -9,7 +9,7 @@ jobs:
   rehearsed-demo:
     if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'native-demo-ha-candidate'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     env:
       NITRO_NODE_VERSION: offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d10f0cd8df9fc2180ba790583f0c35d89302d954218017
       COMPOSE_PROJECT_NAME: nitro-testnode
@@ -20,6 +20,19 @@ jobs:
           ref: d46fe1bfe6dd0dbc2e27dcc6d0dc559a248433f5
           path: nitro-testnode
           persist-credentials: false
+      - name: Apply short-duration trial to disposable demo nodes only
+        working-directory: nitro-testnode
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("docker-compose.yaml")
+          s=p.read_text()
+          for node in ("sequencer_b","sequencer_c"):
+              anchor=f"      - --node.seq-coordinator.my-url=http://{node}:8547"
+              assert s.count(anchor)==1, "upstream compose layout changed"
+              s=s.replace(anchor,anchor+"\n      - --node.seq-coordinator.lockout-duration=8s\n      - --node.seq-coordinator.lockout-spare=3s")
+          p.write_text(s)
+          PY
       - name: Start isolated upstream demo only
         timeout-minutes: 18
         working-directory: nitro-testnode
@@ -43,12 +56,12 @@ jobs:
           PY
           exit "$rc"
       - name: Measure isolated native role transition
-        timeout-minutes: 4
+        timeout-minutes: 8
         working-directory: nitro-testnode
         run: |
           python3 - <<'PY'
           import json,os,pathlib,subprocess,time,urllib.request
-          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"events":[]}
+          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"trial":{"lockout_duration_seconds":8,"lockout_spare_seconds":3,"cycles":3},"events":[]}
           dest=pathlib.Path(os.environ["GITHUB_WORKSPACE"],"evidence","transition.json")
           def rpc(port,method):
               q=urllib.request.Request(f"http://127.0.0.1:{port}",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":[]}).encode(),headers={"Content-Type":"application/json"})
@@ -77,21 +90,26 @@ jobs:
               out["events"].append({"stage":"initial_primary_selected","selected":selected})
               assert selected,"initial native primary role not established"
               out["events"].append({"stage":"both_local_demo_nodes_ready","primary_head":int(rpc(8647,"eth_blockNumber"),16),"backup_head":int(rpc(8747,"eth_blockNumber"),16)})
-              start=time.monotonic()
-              subprocess.run(["docker","compose","kill","-s","SIGKILL","sequencer_b"],check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-              took=wait_for(backup,60)
-              elapsed=time.monotonic()-start
-              out["events"].append({"stage":"local_primary_crash","backup_selected":took,"elapsed_seconds":round(elapsed,3)})
-              if not took:raise RuntimeError("native demo recovery did not reach backup within 60 seconds")
-              assert int(rpc(8747,"eth_chainId"),16)==412346
-              out["events"].append({"stage":"backup_read_ready","head":int(rpc(8747,"eth_blockNumber"),16)})
-              start=time.monotonic()
-              subprocess.run(["docker","compose","start","sequencer_b"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-              returned=wait_for(primary,60)
-              out["events"].append({"stage":"local_preferred_primary_return","primary_selected":returned,"elapsed_seconds":round(time.monotonic()-start,3)})
-              if not returned:raise RuntimeError("native demo handback did not select primary within 60 seconds")
-              assert int(rpc(8647,"eth_chainId"),16)==412346
-              out["events"].append({"stage":"primary_read_ready","head":int(rpc(8647,"eth_blockNumber"),16)})
+              for cycle in range(1,4):
+                  assert wait_for(primary,30),"preferred demo role not stable before crash"
+                  assert int(rpc(8647,"eth_chainId"),16)==412346
+                  assert int(rpc(8747,"eth_chainId"),16)==412346
+                  start=time.monotonic()
+                  subprocess.run(["docker","compose","kill","-s","SIGKILL","sequencer_b"],check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                  took=wait_for(backup,60)
+                  elapsed=time.monotonic()-start
+                  out["events"].append({"stage":"local_primary_crash","cycle":cycle,"backup_selected":took,"elapsed_seconds":round(elapsed,3)})
+                  if not took:raise RuntimeError("native demo recovery did not reach backup within 60 seconds")
+                  assert int(rpc(8747,"eth_chainId"),16)==412346
+                  out["events"].append({"stage":"backup_read_ready","cycle":cycle,"head":int(rpc(8747,"eth_blockNumber"),16),"elapsed_seconds":round(time.monotonic()-start,3)})
+                  start=time.monotonic()
+                  subprocess.run(["docker","compose","start","sequencer_b"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                  returned=wait_for(primary,60)
+                  out["events"].append({"stage":"local_preferred_primary_return","cycle":cycle,"primary_selected":returned,"elapsed_seconds":round(time.monotonic()-start,3)})
+                  if not returned:raise RuntimeError("native demo handback did not select primary within 60 seconds")
+                  assert int(rpc(8647,"eth_chainId"),16)==412346
+                  out["events"].append({"stage":"primary_read_ready","cycle":cycle,"head":int(rpc(8647,"eth_blockNumber"),16),"elapsed_seconds":round(time.monotonic()-start,3)})
+                  time.sleep(3)
               out["result"]="scoped_native_demo_pass"
           except Exception as e:
               out["result"]="native_demo_not_qualified"
