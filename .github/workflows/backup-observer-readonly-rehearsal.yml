@@ -18,6 +18,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BACKUP_OBSERVER_MODE: '1'
       CURVEYIELD_PARENT_STATE_RESTORE: '1'
+      CURVEYIELD_SPARSE_PARENT_RANGE: '1'
       MAINNET_CONFIG: bridge/config-v104.json
       MAINNET_DEPLOYMENT: node/mainnet-launch-v1.json
       STAGE: '1'
@@ -76,7 +77,7 @@ jobs:
       # Capability-gated public-only reads; classified errors captured before cleanup.
       # Bounded diagnostic: distinct successful broad range coverage only, no extra private reads.
       - name: Boot a disposable read-only backup and verify journal
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: python3 node/mainnet-backup-observer-v1.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -88,4 +89,13 @@ jobs:
             evidence/mainnet-rpc-diagnostics-summary.json
             evidence/mainnet-stage-timings.jsonl
           if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: backup-verified-clean-state-${{ github.run_id }}
+          path: |
+            evidence/backup-verified-snapshot/manifest.json
+            evidence/backup-verified-snapshot/snapshot.tar.gz
+          if-no-files-found: error
           retention-days: 30
