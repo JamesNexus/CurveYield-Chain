@@ -1,0 +1,104 @@
+name: Native backup runtime (manual candidate)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-backup-ha-candidate
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BACKUP_HA_CANDIDATE: '1'
+      CURVEYIELD_PARENT_STATE_RESTORE: '1'
+      CURVEYIELD_SPARSE_PARENT_RANGE: '1'
+      MAINNET_CONFIG: bridge/config-v104.json
+      MAINNET_DEPLOYMENT: node/mainnet-launch-v1.json
+      STAGE: '1'
+      PREDECESSOR: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install existing non-signing observer dependencies
+        timeout-minutes: 2
+        run: |
+          mkdir -p evidence
+          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2 redis==5.2.1
+          python3 -m py_compile node/mainnet-backup-ha-v1.py node/mainnet-handoff-v3.py node/mainnet-journal-v1.py
+          python3 node/mainnet-parent-rpc-v1.py --self-test-tip
+      - name: Materialize exact verified primary binary and checkpoint
+        timeout-minutes: 3
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess,zipfile,shutil
+          from pathlib import Path
+          primary="curveyield3/CurveYield-Chain"
+          root=Path(os.environ["RUNNER_TEMP"])
+          state=root/"mainnet-runtime";state.mkdir(mode=0o700,exist_ok=True)
+          snap=root/"handoff-snapshot";snap.mkdir(exist_ok=False)
+          c=json.loads(Path(os.environ["MAINNET_CONFIG"]).read_text())
+          fix=c["infrastructure"]["hosting"]["productionRuntime"]["validatorGenesisFix"]
+          a=fix["artifact"]
+          def download(id,path):
+              with path.open("wb") as f:
+                  subprocess.run(["gh","api",f"repos/{primary}/actions/artifacts/{id}/zip"],stdout=f,stderr=subprocess.DEVNULL,check=True,timeout=90)
+          archive=root/"backup-nitro.zip"
+          download(int(a["artifactId"]),archive)
+          with archive.open("rb") as f:
+              assert hashlib.file_digest(f,"sha256").hexdigest()==a["artifactSha256"]
+          with zipfile.ZipFile(archive) as z:
+              m=json.loads(z.read("manifest.json"))
+              assert m["upstreamCommit"]==fix["upstreamCommit"] and m["binarySha256"]==a["binarySha256"]
+              binary=state/"nitro-genesis-fixed"
+              with z.open("nitro-genesis-fixed") as src,binary.open("wb") as dst:shutil.copyfileobj(src,dst)
+              with binary.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()==a["binarySha256"]
+              binary.chmod(0o555)
+          archive.unlink()
+          source="51276600782"
+          proof=json.loads(subprocess.check_output(["gh","api",f"repos/JamesNexus/CurveYield-Chain/actions/runs/{source}"],text=True,stderr=subprocess.DEVNULL,timeout=30))
+          if proof["head_sha"]!="8a9480d91d1297433750aa29978ed4bd25c7aa7d" or proof["head_branch"]!="backup-observer-candidate" or proof["status"]!="completed" or proof["conclusion"]!="success":raise SystemExit("Backup checkpoint producer differs")
+          subprocess.run(["gh","run","download",source,"--name","backup-verified-clean-state-"+source,"--dir",str(snap),"--repo","JamesNexus/CurveYield-Chain"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90)
+          proofdir=root/"backup-snapshot-receipt"
+          proofdir.mkdir(exist_ok=False)
+          subprocess.run(["gh","run","download",source,"--name","backup-observer-receipt-"+source,"--dir",str(proofdir),"--repo","JamesNexus/CurveYield-Chain"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=90)
+          print("Pinned Nitro binary and backup-owned checkpoint artifacts retrieved for verification.")
+          PY
+      - name: Checkout canonical journal with scoped repository credential
+        uses: actions/checkout@v4
+        with:
+          repository: curveyield3/CurveYield-Chain
+          ref: mainnet-transactions-v1
+          token: ${{ secrets.CANONICAL_JOURNAL_TOKEN }}
+          persist-credentials: true
+          fetch-depth: 1
+          path: canonical-journal
+      - name: Install exact existing connector binary
+        run: |
+          curl --fail --location --silent --show-error https://github.com/cloudflare/cloudflared/releases/download/2026.11.1/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared-mainnet"
+          printf '%s  %s\n' 97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7 "$RUNNER_TEMP/cloudflared-mainnet" | sha256sum --check --status
+          chmod 0500 "$RUNNER_TEMP/cloudflared-mainnet"
+      - name: Run bounded coordinated backup candidate
+        timeout-minutes: 12
+        env:
+          SEQUENCER_LIST: ${{ secrets.SEQUENCER_LIST }}
+          MAINNET_TUNNEL_TOKEN: ${{ secrets.MAINNET_TUNNEL_TOKEN }}
+        run: python3 node/mainnet-backup-ha-v1.py
+      - name: Remove local candidate configuration
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/mainnet-runtime/observer.json" "$RUNNER_TEMP/mainnet-runtime/active.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backup-ha-candidate-receipt-${{ github.run_id }}
+          path: |
+            evidence/mainnet-rpc-diagnostics-summary.json
+            evidence/mainnet-stage-timings.jsonl
+          if-no-files-found: warn
+          retention-days: 30
