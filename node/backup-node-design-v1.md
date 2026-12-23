@@ -94,8 +94,10 @@ Measure separately:
    change, and handback durations.
 4. Data lag and correctness before and after each redirect.
 
-Acceptance: planned transition targets fractions of a second of read interruption;
-seconds are acceptable, minutes are a failure. Exercise both planned transfer and
+Acceptance: target <5 seconds total interruption of read and write service;
+<10 seconds is acceptable, 10–30 seconds misses target and requires a repair/retest,
+and >30 seconds is a failure. A planned transition should aim for sub-second read
+interruption. Measure both actual safe read and write availability, not just routing. Exercise both planned transfer and
 unplanned failure, including partitions and unstable returning primary. Report
 actual p50/p95/worst duration and failed cases, not aspirational times. A failed
 or ambiguous authority fence is never traded for a faster write cutover. Safe
