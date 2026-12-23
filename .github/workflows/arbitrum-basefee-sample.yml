@@ -1,0 +1,40 @@
+name: Arbitrum historical base fee sample
+on:
+  workflow_dispatch:
+  push:
+    branches: [mainnet-transaction-journal-v1]
+    paths: ['.github/workflows/arbitrum-basefee-sample.yml']
+permissions:
+  contents: read
+concurrency:
+  group: arbitrum-basefee-readonly
+  cancel-in-progress: false
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install existing router dependencies
+        timeout-minutes: 2
+        run: |
+          python3 -m pip install --quiet eth-account==0.13.7
+          python3 -m py_compile node/arbitrum-basefee-sample-v1.py
+      - name: Sample historic Arbitrum base fee (read-only)
+        timeout-minutes: 16
+        env:
+          BLOCKPI_ARBITRUM_ONE_RPC: ${{ secrets.BLOCKPI_ARBITRUM_ONE_RPC }}
+          DRPC_ARBITRUM: ${{ secrets.DRPC_ARBITRUM }}
+          BLOCKPI_RPC_ARBITRUM: ${{ secrets.BLOCKPI_RPC_ARBITRUM }}
+          BLOCKPI_RPC_ARBITRUM2: ${{ secrets.BLOCKPI_RPC_ARBITRUM2 }}
+        run: python3 node/arbitrum-basefee-sample-v1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arbitrum-basefee-sample-${{ github.run_id }}
+          path: |
+            evidence/basefee-samples.csv
+            evidence/basefee-progress.json
+            evidence/basefee-summary.json
+          if-no-files-found: warn
+          retention-days: 30
