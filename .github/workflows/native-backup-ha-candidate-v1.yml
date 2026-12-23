@@ -38,14 +38,38 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Restore accepted public runtime wheelhouse
+        uses: actions/cache/restore@v4
+        id: runtime-wheels
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/curveyield-public-runtime-wheelhouse.zip
+          key: curveyield-public-wheels-v1-${{ runner.os }}-${{ runner.arch }}-c8b1b375290de494629aae13969a53e41e0af8f7f06164a1434ec367608c821b
       - name: Install existing non-signing observer dependencies
+        id: dependencies
         timeout-minutes: 2
         run: |
+          set -euo pipefail
           mkdir -p evidence
-          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2 redis==5.2.1
+          if python3 node/runtime-cache/install-pinned-runtime.py; then
+            echo "cache_ready=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "verified-public-wheelhouse" > evidence/dependency-source.txt
+          else
+            printf '%s\n' "verified wheelhouse unavailable; existing pinned install" > evidence/dependency-source.txt
+            python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2 redis==5.2.1
+          fi
           python3 -m py_compile node/mainnet-backup-ha-v1.py node/mainnet-handoff-v3.py node/mainnet-journal-v1.py node/testnet-handoff-v11.py
           python3 node/test-backup-candidate-import-v1.py -v
           python3 node/mainnet-parent-rpc-v1.py --self-test-tip
+      - name: Save accepted public runtime wheelhouse
+        if: steps.dependencies.outputs.cache_ready == 'true' && steps.runtime-wheels.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/curveyield-public-runtime-wheelhouse.zip
+          key: curveyield-public-wheels-v1-${{ runner.os }}-${{ runner.arch }}-c8b1b375290de494629aae13969a53e41e0af8f7f06164a1434ec367608c821b
       - name: Materialize exact verified primary binary and checkpoint
         timeout-minutes: 3
         run: |
