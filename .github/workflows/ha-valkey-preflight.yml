@@ -72,6 +72,28 @@ jobs:
               assert b.get(key)==b"committed"
               assert 0<a.pttl(key)<=10000
               print("WATCH/MULTI/EXEC conflict, success, TTL: PASS")
+              memory=a.info("memory")
+              persistence=a.info("persistence")
+              replication=a.info("replication")
+              print("MEMORY_POLICY", memory.get("maxmemory_policy","UNKNOWN"),
+                    "LIMIT_BYTES",memory.get("maxmemory"),"USED_BYTES",memory.get("used_memory"))
+              print("PERSISTENCE", "AOF",persistence.get("aof_enabled"),
+                    "RDB_STATUS",persistence.get("rdb_last_bgsave_status"),
+                    "ROLE",replication.get("role"))
+              assert memory.get("maxmemory_policy")=="noeviction"
+              shared="curveyield:rehearsal:cross-repo:20261223T0543"
+              marker=b"shared-coordinator-check-v1"
+              if os.environ["GITHUB_REPOSITORY"].lower()=="curveyield3/curveyield-chain":
+                  if not a.set(shared,marker,nx=True,ex=900):
+                      assert a.get(shared)==marker
+                  print("CROSS_REPO_MARKER_WRITTEN: PASS")
+              else:
+                  deadline=time.monotonic()+45
+                  while a.get(shared)!=marker:
+                      if time.monotonic()>=deadline:
+                          raise AssertionError("Shared marker missing from backup")
+                      time.sleep(2)
+                  print("CROSS_REPO_MARKER_READ: PASS")
               passed=True
           except Exception as exc:
               print("Preflight failed:",type(exc).__name__)
