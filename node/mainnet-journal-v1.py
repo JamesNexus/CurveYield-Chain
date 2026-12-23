@@ -58,6 +58,7 @@ class Journal:
         self.heavy_reads=threading.BoundedSemaphore(2)
         self.admitting=False
         self.pending_update=None
+        self.notifier=None
         git(["fetch","--no-tags","--depth=1","origin","refs/heads/"+BRANCH])
         git(["worktree","add","--detach",str(self.work),"FETCH_HEAD"])
         self.root=self.work/ROOT
@@ -142,6 +143,9 @@ class Journal:
         elif 1<=seq<=len(self.entries): self.entries[seq-1].update(v)
         else: raise JournalError("Journal sequence changed during commit")
         self.pending_update=None
+        if self.notifier is not None:
+            try: self.notifier.offer(self.head,len(self.entries))
+            except Exception: pass # Notification never changes durable journal outcomes.
 
     def persist(self,v):
         # No raw write can proceed until the intent/outcome is confirmed in Git.
@@ -313,6 +317,13 @@ class Journal:
 
     def start(self):
         journal=self
+        try:
+            from mainnet_journal_notify import configured_notifier
+            self.notifier=configured_notifier()
+            if self.notifier is not None:
+                self.notifier.offer(self.head,len(self.entries))
+        except Exception as exc:
+            print("Journal notifications unavailable: "+type(exc).__name__,flush=True)
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args): pass
             def setup(self):
@@ -360,4 +371,5 @@ class Journal:
             server.shutdown()
             server.server_close()
             thread.join()
+            if self.notifier is not None: self.notifier.close()
         return stop
