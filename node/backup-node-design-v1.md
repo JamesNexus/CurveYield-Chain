@@ -1,0 +1,102 @@
+# CurveYield independent backup node — candidate, not enabled
+
+## Purpose
+Keep RPC and chain recovery available if the primary runner or hosting account is unavailable. The four-position logical publication schedule is independent of the alternating physical runner slots. A deferred publication is an immutable target block/hash watermark, not a count of transactions.
+
+## Topology
+- Existing primary repository remains canonical control plane, journal and evidence authority; existing configuration and deployed contract identities remain unchanged.
+- A private personal-account repository may hold the same reviewed node software and run a separate read-only observer. Do not copy signing credentials, raw transaction archives, or production tunnel credentials during repository setup.
+- Initially the observer reads canonical parent state and authorized durable snapshots/journal using least-privilege access. Validate genesis, chain IDs, exact checkpoint roots, configuration/binary and snapshot hashes; never present an unverified replica as current.
+- Secondary public RPC may serve explicitly labeled last-verified read-only state if supported. Pending write requests are not acknowledged as accepted unless durably accepted by the active authorized node.
+- Cross-repository GitHub concurrency groups are not a shared lock. A single authoritative promotion decision is mandatory before any signer-capable process. No independent duplicate production keys.
+
+## Recovery and publication rules
+1. Standby health checks report verified height, checkpoint identity, lag, and availability. Primary remains active while healthy.
+2. On failure, independently establish the prior active process has terminated and reconcile actual canonical parent receipts and outstanding operational nonce state. Ambiguous write results block promotion to signing, not read-only service.
+3. Restore the latest independently verified snapshot and reconcile the journal. Confirm the exact target block/hash and all stock integrity checks.
+4. Promotion must be fenced by the canonical controller. Any production signing credential access must be confined to the single verified active authority; do not distribute persistent credentials to multiple independently activated nodes.
+5. The logical cycle position and outstanding publication target follow canonical handoff evidence. Only position four schedules new publication. If a prior target remains incomplete, a successor may finish it only at the current verified fee floor under the existing maximum priority fee. Every confirmed partial batch advances the observed checkpoint; it never clears the full target until that exact block is independently canonical.
+6. No indefinite wait for fees at rotation; persist fee deferral separately from infrastructure failure. No repeated submission of an uncertain transaction. Restart/rotation must not create additional publication obligations.
+
+## Evidence
+Durable sanitized records include run and predecessor IDs, logical position, stage, timestamp, error class and diagnostic reason, snapshot/checkpoint identity, outstanding target, fee observations, retry/recovery outcome, and verified resolution. Never record secret material or raw signed transactions. The daily maintenance review reads canonical error and resolution records, not ephemeral console output alone.
+
+## Rollout gates
+- Confirm the private personal repo URL/owner; verify exact reviewed source and no production secrets.
+- Run read-only standby first; compare head and checkpoint with primary.
+- Simulate primary timeout, network outage, stale snapshot, mismatched roots, partial multi-batch progress, duplicate promotion, uncertain receipt, and recovery without broadcast.
+- Only then review the exclusive promotion arrangement. A standby is not a second independent sequencer or signer.
+- Production activation is not part of this draft; no new transaction or credentials are required to test it.
+
+
+## Automatic failover and preferred-primary handback
+
+The standby must not require operator intervention for routine failures. Use one
+canonical authority controller shared by both repositories. A missed heartbeat
+is a trigger for diagnosis and fencing, not by itself a grant of authority.
+Only one active epoch may accept new writes or perform posting.
+
+**Failover:** Confirm primary health failure using bounded consecutive probes.
+Stop or fence the incumbent through the existing authoritative controller, and
+confirm the old authority cannot accept writes or publish. Verify canonical
+checkpoint, durable journal replay, pending publication watermark and ambiguous
+receipts. Once the backup is synchronized, move the active authority and RPC
+routing to it. If fencing or state verification cannot be established, keep
+read-only service rather than permit simultaneous active writers.
+
+**Handback:** The returning primary starts as a read-only observer, catches up
+to the backup, passes a stability window and verifies every journal entry and
+canonical checkpoint. Request a clean backup handoff; stop accepting new
+writes on the backup, persist the final checkpoint and any outstanding
+publication target, reconcile uncertain submissions, then revoke backup
+authority before granting primary authority and switching RPC routing. If
+the primary fails during catch-up, the backup continues serving uninterrupted.
+
+**Durability:** Persist the current active role, monotonic authority epoch,
+logical cycle position, outstanding target, last verified checkpoint and
+handoff outcome in the shared control plane. Error/deferral records survive
+both node rotation and account failure. An expired or stale role cannot be
+reused merely because its process recovers.
+
+**Important constraint:** Separate GitHub repositories do not share
+concurrency locks. A software heartbeat or a local lock is not a sufficient
+fence for a node retaining a production signing key. Existing active-job
+termination must be demonstrable, or a separately verified authority fence
+must prevent every stale write path. Until that is proven, automatic
+promotion remains a candidate, not production-enabled. The public code
+mirror can remain public; secrets and sensitive recovery material are
+managed separately.
+
+Required failure-injection acceptance evidence: primary crash, primary
+network partition with ambiguous health, watchdog retry, backup crash during
+promotion, returning primary stale or unstable, backup clean handoff,
+primary failure during handback, partial multi-batch publication,
+unconfirmed parent inclusion and stale epoch. Validate no double active
+authority, no discarded accepted work, no duplicate publication, and no
+unnecessary handback when the primary is unhealthy.
+
+
+## Hot standby and downtime acceptance (owner follow-up)
+
+The independent observer should already be online and synchronized before the
+primary stops. A cold container start, image pull, snapshot download, or replay
+must never be on the planned transition's critical path. Roll each observer's
+runner before its hosting time limit, retaining a healthy authoritative node.
+Prefer existing read-only routing to a verified healthy standby for safe reads;
+do not silently return stale data as latest. Keep the public RPC endpoint
+stable, and route only verified write authority.
+
+Measure separately:
+1. Public read RPC interruption (last good response to first good response).
+2. Write availability interruption using non-mutating test fixtures, with
+   acknowledged work preserved and no double writer.
+3. Detection, fencing, final-state verification, authority change, edge-route
+   change, and handback durations.
+4. Data lag and correctness before and after each redirect.
+
+Acceptance: planned transition targets fractions of a second of read interruption;
+seconds are acceptable, minutes are a failure. Exercise both planned transfer and
+unplanned failure, including partitions and unstable returning primary. Report
+actual p50/p95/worst duration and failed cases, not aspirational times. A failed
+or ambiguous authority fence is never traded for a faster write cutover. Safe
+read-only availability is distinct from successful write authority transfer.
