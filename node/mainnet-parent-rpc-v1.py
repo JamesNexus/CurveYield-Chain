@@ -703,3 +703,5 @@ if __name__=="__main__":
 # 2026-12-23: operator-approved replacement of stalled journal recovery using bounded receipt reconciliation.
 
 # 2026-12-23: replace over-budget manual sync with verified published bootstrap; no fee changes.
+
+# Restart with bounded external-health reporting; parent RPC behavior unchanged.
