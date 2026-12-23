@@ -697,3 +697,5 @@ if __name__=="__main__":
     server.serve_forever()
 
 # 2026-12-23: operator-approved journal recovery trigger; no runtime configuration change.
+
+# 2026-12-23: operator-approved manual publication of the verified retained block-152 snapshot.
