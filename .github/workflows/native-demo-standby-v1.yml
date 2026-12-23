@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/evidence"
           set +e
-          timeout 950 ./test-node.bash --init --redundantsequencers 1 --no-simple --no-tokenbridge --no-l2-traffic --no-l3-traffic --detach >"$RUNNER_TEMP/demo-start.log" 2>&1
+          timeout 950 ./test-node.bash --init --redundantsequencers 2 --no-simple --no-tokenbridge --no-l2-traffic --no-l3-traffic --detach >"$RUNNER_TEMP/demo-start.log" 2>&1
           rc=$?
           set -e
           python3 - "$rc" <<'PY'
@@ -64,29 +64,34 @@ jobs:
                   except (OSError,subprocess.SubprocessError):pass
                   time.sleep(.5)
               return False
-          primary="http://sequencer:8547"; backup="http://sequencer_b:8547"
+          primary="http://sequencer_b:8547"; backup="http://sequencer_c:8547"
           try:
               # Refuse to disrupt any node unless BOTH local endpoints prove
               # the upstream synthetic chain identity and exact demo role.
-              assert int(rpc(8547,"eth_chainId"),16)==412346
               assert int(rpc(8647,"eth_chainId"),16)==412346
-              assert wait_for(primary,30),"initial native primary role not established"
-              out["events"].append({"stage":"both_local_demo_nodes_ready","primary_head":int(rpc(8547,"eth_blockNumber"),16),"backup_head":int(rpc(8647,"eth_blockNumber"),16)})
+              assert int(rpc(8747,"eth_chainId"),16)==412346
+              pri=subprocess.run(["docker","compose","exec","-T","redis","redis-cli","--raw","GET","coordinator.priorities"],capture_output=True,text=True,timeout=3,check=True).stdout.strip()
+              out["events"].append({"stage":"demo_priority_pair_verified","matches":pri==primary+","+backup})
+              assert pri==primary+","+backup,"upstream redundant demo priority pair differs"
+              selected=wait_for(primary,60)
+              out["events"].append({"stage":"initial_primary_selected","selected":selected})
+              assert selected,"initial native primary role not established"
+              out["events"].append({"stage":"both_local_demo_nodes_ready","primary_head":int(rpc(8647,"eth_blockNumber"),16),"backup_head":int(rpc(8747,"eth_blockNumber"),16)})
               start=time.monotonic()
-              subprocess.run(["docker","compose","kill","-s","SIGKILL","sequencer"],check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              subprocess.run(["docker","compose","kill","-s","SIGKILL","sequencer_b"],check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
               took=wait_for(backup,60)
               elapsed=time.monotonic()-start
               out["events"].append({"stage":"local_primary_crash","backup_selected":took,"elapsed_seconds":round(elapsed,3)})
               if not took:raise RuntimeError("native demo recovery did not reach backup within 60 seconds")
-              assert int(rpc(8647,"eth_chainId"),16)==412346
-              out["events"].append({"stage":"backup_read_ready","head":int(rpc(8647,"eth_blockNumber"),16)})
+              assert int(rpc(8747,"eth_chainId"),16)==412346
+              out["events"].append({"stage":"backup_read_ready","head":int(rpc(8747,"eth_blockNumber"),16)})
               start=time.monotonic()
-              subprocess.run(["docker","compose","start","sequencer"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              subprocess.run(["docker","compose","start","sequencer_b"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
               returned=wait_for(primary,60)
               out["events"].append({"stage":"local_preferred_primary_return","primary_selected":returned,"elapsed_seconds":round(time.monotonic()-start,3)})
               if not returned:raise RuntimeError("native demo handback did not select primary within 60 seconds")
-              assert int(rpc(8547,"eth_chainId"),16)==412346
-              out["events"].append({"stage":"primary_read_ready","head":int(rpc(8547,"eth_blockNumber"),16)})
+              assert int(rpc(8647,"eth_chainId"),16)==412346
+              out["events"].append({"stage":"primary_read_ready","head":int(rpc(8647,"eth_blockNumber"),16)})
               out["result"]="scoped_native_demo_pass"
           except Exception as e:
               out["result"]="native_demo_not_qualified"
