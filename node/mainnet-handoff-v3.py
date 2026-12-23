@@ -550,12 +550,12 @@ def verify_parent():
     # Do not require an unused full stake balance on the successor after staking.
     # Native BoLD handles stake creation and existing on-chain stake recovery.
 
-def runtime(active=False, flush=False, reuse_signers=False):
+def runtime(active=False, flush=False, reuse_signers=False, publication_only=False):
     heartbeat_stage("Start publication runtime" if flush else "Start active Nitro" if active else "Start observer Nitro")
     cfg=copy.deepcopy(BASE)
     # Nitro is local-only behind the journal; tunnel continues to use 8449.
     cfg["http"]["port"]=8450
-    saved=json.loads((STATE/"active.json").read_text()) if flush or reuse_signers else None
+    saved=json.loads((STATE/"active.json").read_text()) if reuse_signers or (flush and (STATE/"active.json").exists()) else None
     cfg["chain"]["info-files"]=["/etc/curveyield/chain-info.json"]
     cfg["persistent"]["chain"]="/var/lib/curveyield/chain"
     cfg["persistent"]["global-config"]="/var/lib/curveyield/global"
@@ -567,7 +567,7 @@ def runtime(active=False, flush=False, reuse_signers=False):
     if flush:
         cfg["node"]["batch-poster"]["max-delay"]="0s"
         cfg["node"]["batch-poster"]["wait-for-max-delay"]=False
-    cfg["node"]["staker"]["enable"]=active
+    cfg["node"]["staker"]["enable"]=active and not publication_only
     cfg["node"]["staker"]["use-smart-contract-wallet"]=False
     cfg["execution"]["sequencer"]["enable"]=active
     cfg["execution"]["forwarding-target"]="" if active else "null"
@@ -1128,29 +1128,34 @@ def activate():
     if not restored.exists(): h.clean_stop()
     verify_parent()
     record("mainnet-activation-started",{"slot":STAGE,"predecessor":PREDECESSOR})
-    runtime(True)
-    mainnet_wait("Active authorized Nitro and BoLD readiness",identity,timeout=60)
+    publish=STATE/"publish-recovered-snapshot.json"
+    # Verify the exact recovered receipts in a read-only observer before any
+    # signing-capable publication runtime is started.
+    runtime(not publish.exists())
+    mainnet_wait("Publication observer readiness" if publish.exists() else "Active authorized Nitro and BoLD readiness",identity,timeout=60)
     if restored.exists():
         mainnet_wait("Restored unpublished child checkpoint",lambda:snapshot_matches(json.loads(restored.read_text())),timeout=60)
     journal=journal_module.Journal(CHILD,T)
     heartbeat_stage("Recover durable journal")
     try:
-        journal.recover(lambda done,total: heartbeat_stage(f"Recover durable journal {done}/{total}"),seconds=68)
+        journal.recover(lambda done,total: heartbeat_stage(f"Recover durable journal {done}/{total}"),seconds=68,verify_only=publish.exists())
     except (journal_module.JournalError, OSError, TimeoutError) as error:
         reason="68-second journal recovery deadline reached" if "deadline" in str(error).lower() or isinstance(error,TimeoutError) else "Journal reconciliation failed: "+type(error).__name__
         fail_wait("Recover durable journal",reason)
-    publish=STATE/"publish-recovered-snapshot.json"
     if publish.exists():
         # Reuse the normal slot-B flush before reopening public RPC.
         request=json.loads(publish.read_text())
         if not snapshot_matches(request["snapshot"]):
             raise SystemExit("Recovered publication snapshot does not match")
         target=h.block_ref(h.num(CHILD,"eth_blockNumber"))
-        if not target or target["number"]<request["snapshot"]["block"]["number"]:
-            raise SystemExit("Publication target is behind the recovered snapshot")
-        record("mainnet-forced-publication-started",{"source":request["source"],"target":target})
+        if not target or target!=request["snapshot"]["block"]:
+            raise SystemExit("Publication target differs from the exact recovered snapshot")
+        prior=mainnet_wait("Confirm original parent checkpoint and drained nonce",lambda:canonical() if pending_clear() else None,timeout=60)
+        if prior["block"]["number"]>=target["number"] or prior["parentBatchCount"]!=request["parentBatchCount"]:
+            raise SystemExit("Publication target already settled or parent batch state changed")
         h.clean_stop()
-        runtime(True,flush=True)
+        record("mainnet-forced-publication-started",{"source":request["source"],"target":target})
+        runtime(True,flush=True,publication_only=True)
         mainnet_wait("Explicit publication restored target",lambda:snapshot_matches({"block":target}),timeout=60)
         def published():
             x=canonical()
@@ -1159,7 +1164,7 @@ def activate():
             if h.block_ref(target["number"])!=target:
                 raise SystemExit("Published target differs from recovered snapshot")
             return x
-        final=mainnet_wait("Explicit native batch publication",published)
+        final=mainnet_wait("Explicit native batch publication",published,timeout=180)
         mainnet_wait("Publication operational pending nonce drain",pending_clear,ports=(4000,))
         record("mainnet-forced-publication",{"source":request["source"],"target":target,"published":final,"previousParentBatchCount":request["parentBatchCount"]})
         print("Explicit publication complete:",json.dumps(final),flush=True)
