@@ -1,0 +1,25 @@
+{
+  "schema": "curveyield-parent-state-receipt-v1",
+  "status": "COLD_RESTORE_VERIFIED",
+  "chain": 42161,
+  "parent_block": 535880623,
+  "sha256": "ea0b145886af947c0b1df08697e31eb5896ed645286e1503d484ea2819a69366",
+  "source_commit": "40ae7ca0c7cadf20115d2e1251562c7598671756",
+  "workflow_run": 51270459433,
+  "producer_job": 158373740497,
+  "successor_job": 158374031428,
+  "producer": {
+    "anchor_calls": 6,
+    "independently_checked_state_calls": 8
+  },
+  "successor": {
+    "anchor_calls": 6,
+    "repeated_state_calls": 0,
+    "records_reused": 4
+  },
+  "scope": "finalized public parent inbox count and accumulator values only; no production activation",
+  "providers": [
+    "tenderly",
+    "nodies"
+  ]
+}
