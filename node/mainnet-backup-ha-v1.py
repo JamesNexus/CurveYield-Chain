@@ -45,14 +45,25 @@ def verify_own_snapshot():
     h.h.inspect_archive(archive,manifest["layout"])
     return manifest,receipt
 
+def verify_native_catchup(manifest,receipt,native,block_ref,batch_for):
+    anchor=block_ref(manifest["block"]["number"])
+    if (anchor!=manifest["block"] or native["block"]["number"]<manifest["block"]["number"]
+        or native["parentBatchCount"]<receipt["parentBatchCount"]
+        or batch_for(manifest["block"]["number"])>=native["parentBatchCount"]):
+        raise SystemExit("Backup current native chain does not preserve verified published anchor")
+
 def main():
     require_native_enrollment()
     (h.STATE/"job-start").write_text(str(time.time()))
     manifest,receipt=verify_own_snapshot()
     (h.STATE/"genesis.json").write_text(json.dumps(manifest["genesis"]))
     h.start_parent();h.verify_parent()
-    if h.h.batch_count()!=receipt["parentBatchCount"]:
-        raise SystemExit("Backup checkpoint parent anchor stale; obtain a current qualified own checkpoint")
+    if h.h.batch_count()<receipt["parentBatchCount"]:
+        raise SystemExit("Parent anchor regressed below verified backup source")
+    # A previously verified own checkpoint is a bootstrap base, not a
+    # substitute for current native synchronization. The parent may advance
+    # while this runner is down; allow forward catch-up and verify the old
+    # anchor as well as the current canonical head before coordination.
     h.install_cycle_snapshot(manifest,stop_observer=False)
     stop_origin=None
     tenure=None
@@ -61,8 +72,7 @@ def main():
         h.mainnet_wait("Backup identity",h.identity,timeout=90)
         h.mainnet_wait("Backup exact checkpoint",lambda:h.snapshot_matches(manifest),timeout=60)
         native=h.mainnet_wait("Backup native canonical sync",h.canonical,timeout=180,progress=True)
-        if native["block"]!=manifest["block"] or native["parentBatchCount"]!=receipt["parentBatchCount"]:
-            raise SystemExit("Backup current canonical checkpoint differs")
+        verify_native_catchup(manifest,receipt,native,h.h.block_ref,h.h.batch_for)
         h.h.clean_stop()
         require_native_enrollment()
         h.runtime(coordinated_backup=True)
