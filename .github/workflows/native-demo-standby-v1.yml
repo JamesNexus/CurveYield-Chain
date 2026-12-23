@@ -1,15 +1,15 @@
-name: Native demo standby rehearsal
+name: Native demo transaction continuity
 on:
   push:
-    branches: [native-demo-ha-candidate]
+    branches: [native-demo-ha-transaction-candidate]
     paths: ['.github/workflows/native-demo-standby-v1.yml']
 permissions:
   contents: read
 jobs:
   rehearsed-demo:
-    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'native-demo-ha-candidate'
+    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'native-demo-ha-transaction-candidate'
     runs-on: ubuntu-latest
-    timeout-minutes: 32
+    timeout-minutes: 36
     env:
       NITRO_NODE_VERSION: offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d10f0cd8df9fc2180ba790583f0c35d89302d954218017
       COMPOSE_PROJECT_NAME: nitro-testnode
@@ -56,16 +56,32 @@ jobs:
           PY
           exit "$rc"
       - name: Measure isolated native role transition
-        timeout-minutes: 8
+        timeout-minutes: 12
         working-directory: nitro-testnode
         run: |
           python3 - <<'PY'
           import json,os,pathlib,subprocess,time,urllib.request
-          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"trial":{"lockout_duration_seconds":6,"lockout_spare_seconds":2,"cycles":3},"events":[]}
+          out={"scope":"disposable upstream demo; chosen role and ordinary synthetic transaction continuity; no production or real-fund transactions","expected_chain":412346,"trial":{"lockout_duration_seconds":6,"lockout_spare_seconds":2,"cycles":3},"events":[]}
           dest=pathlib.Path(os.environ["GITHUB_WORKSPACE"],"evidence","transition.json")
-          def rpc(port,method):
-              q=urllib.request.Request(f"http://127.0.0.1:{port}",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":[]}).encode(),headers={"Content-Type":"application/json"})
+          def rpc(port,method,params=None):
+              q=urllib.request.Request(f"http://127.0.0.1:{port}",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params or []}).encode(),headers={"Content-Type":"application/json"})
               with urllib.request.urlopen(q,timeout=2) as r:return json.load(r)["result"]
+          recipient="0x1111222233334444555566667777888899990000"
+          def balance(port):
+              assert int(rpc(port,"eth_chainId"),16)==412346
+              return int(rpc(port,"eth_getBalance",[recipient,"latest"]),16)
+          def transfer(port,cycle,role):
+              # Official local demo helper, synthetic test chain only.
+              before=balance(port)
+              subprocess.run(["./test-node.bash","script","send-l2","--to","address_"+recipient],check=True,timeout=40,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              deadline=time.monotonic()+30
+              while time.monotonic()<deadline:
+                  after=balance(port)
+                  if after>before:
+                      out["events"].append({"stage":"synthetic_transfer","cycle":cycle,"role":role,"before":str(before),"after":str(after),"delta":str(after-before)})
+                      return after
+                  time.sleep(.5)
+              raise RuntimeError("synthetic transfer did not appear in selected node")
           def choose():
               p=subprocess.run(["docker","compose","exec","-T","redis","redis-cli","--raw","GET","coordinator.chosen"],capture_output=True,text=True,timeout=3,check=True)
               return p.stdout.strip()
@@ -102,6 +118,7 @@ jobs:
                   if not took:raise RuntimeError("native demo recovery did not reach backup within 60 seconds")
                   assert int(rpc(8747,"eth_chainId"),16)==412346
                   out["events"].append({"stage":"backup_read_ready","cycle":cycle,"head":int(rpc(8747,"eth_blockNumber"),16),"elapsed_seconds":round(time.monotonic()-start,3)})
+                  backup_balance=transfer(8747,cycle,"backup")
                   start=time.monotonic()
                   subprocess.run(["docker","compose","start","sequencer_b"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                   returned=wait_for(primary,60)
@@ -109,6 +126,14 @@ jobs:
                   if not returned:raise RuntimeError("native demo handback did not select primary within 60 seconds")
                   assert int(rpc(8647,"eth_chainId"),16)==412346
                   out["events"].append({"stage":"primary_read_ready","cycle":cycle,"head":int(rpc(8647,"eth_blockNumber"),16),"elapsed_seconds":round(time.monotonic()-start,3)})
+                  deadline=time.monotonic()+30
+                  while time.monotonic()<deadline and balance(8647)!=backup_balance:time.sleep(.5)
+                  assert balance(8647)==backup_balance,"primary must inherit backup synthetic balance"
+                  final_balance=transfer(8647,cycle,"primary")
+                  deadline=time.monotonic()+30
+                  while time.monotonic()<deadline and balance(8747)!=final_balance:time.sleep(.5)
+                  assert balance(8747)==final_balance,"backup must inherit primary synthetic balance"
+                  out["events"].append({"stage":"synthetic_balances_match","cycle":cycle,"balance":str(final_balance)})
                   time.sleep(3)
               # Check the preferred local role remains stable while both
               # dummy processes are healthy; no active authority changes.
