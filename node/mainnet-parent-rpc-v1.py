@@ -970,6 +970,47 @@ class Router:
             p.busy=False
             self.cv.notify_all()
 
+def sparse_parent_range(r):
+    # Opt-in only for the two verified sparse CurveYield parent deployments.
+    if os.environ.get("CURVEYIELD_SPARSE_PARENT_RANGE")!="1" or r.get("method")!="eth_getLogs":return False
+    params=r.get("params")
+    if not isinstance(params,list) or len(params)!=1 or not isinstance(params[0],dict):return False
+    f=params[0]
+    if "blockHash" in f:return False
+    addresses=f.get("address")
+    if isinstance(addresses,str):addresses=[addresses]
+    if not isinstance(addresses,list) or not addresses or any(not isinstance(a,str) for a in addresses):return False
+    allowed={"0xd5ad6ca18c956772bf98d20b46d662d0b410d765","0xc1066f2cd8d340456450224c5d46921b3fbe3cad"}
+    # Benchmark covered one address at a time, not an arbitrary multi-address query.
+    if len(addresses)!=1 or addresses[0].lower() not in allowed:return False
+    a,b=f.get("fromBlock"),f.get("toBlock")
+    if not all(isinstance(x,str) and re.fullmatch(r"0x[0-9a-fA-F]+",x) for x in (a,b)):return False
+    return 5000<int(b,16)-int(a,16)+1<=50000
+
+def explicit_range_rejection(response):
+    if not isinstance(response,dict):return False
+    err=response.get("error") or {}
+    msg=str(err.get("message","")).lower()
+    if rate_error(response) or quota_error(response):return False
+    return err.get("code")==-32602 and any(x in msg for x in ("block range","blockrange","blocks","range limit","too many results","more than 3000","query returned"))
+
+def wide_sparse_parent_logs(router,r):
+    # Use the already qualified 50k provider path. On an explicit range
+    # rejection only, a single bounded fallback reconstructs all subranges.
+    # Never return partial or invented empty results.
+    deadline=time.monotonic()+24
+    task=router.submit([r])[0]
+    result=task.future.result(timeout=max(.1,deadline-time.monotonic()))
+    if isinstance(result.get("result"),list):return result
+    if deadline-time.monotonic()<12 or not explicit_range_rejection(task.last or result):return result
+    sub=split_logs(r)
+    if len(sub)<=1 or len(sub)>10:return result
+    tasks=router.submit(sub)
+    responses=[t.future.result(timeout=max(.1,deadline-time.monotonic())) for t in tasks]
+    for x in responses:
+        if not isinstance(x.get("result"),list):return x
+    return {"jsonrpc":"2.0","id":r.get("id"),"result":[log for x in responses for log in x["result"]]}
+
 def split_logs(r):
     if r.get("method")!="eth_getLogs": return [r]
     params=r.get("params") or [{}]
@@ -996,6 +1037,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid RPC request")
             router=self.server.router
             def special(r):
+                if sparse_parent_range(r):return lambda req:wide_sparse_parent_logs(router,req)
                 if r["method"]=="eth_getBlockReceipts": return router.block_receipts
                 if r["method"]=="eth_getLogs" and r.get("params") and isinstance(r["params"][0],dict) and "blockHash" in r["params"][0]:
                     return router.hash_logs
