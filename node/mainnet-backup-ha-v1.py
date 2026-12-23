@@ -22,14 +22,10 @@ h=load("backup_runtime","mainnet-handoff-v3.py")
 Tenure=load("native_tenure","native-journal-tenure-v1.py").Tenure
 chosen=load("native_authority","native-writer-authority-v1.py").chosen_locally
 
-def require_initial_primary():
-    # This first controlled launch must not elect a backup against a running
-    # but uncoordinated primary. Only native coordinator state is consulted.
+def require_native_enrollment():
+    enrollment=load("native_ha_enrollment","native-ha-enrollment-v1.py")
     client=redis.Redis.from_url(os.environ["SEQUENCER_LIST"],ssl_cert_reqs="required",socket_connect_timeout=5,socket_timeout=5)
-    if client.get("coordinator.priorities")!=f"{PRIMARY_ORIGIN},{BACKUP_ORIGIN}".encode():
-        raise SystemExit("Exact native priority pair not installed")
-    if client.get("coordinator.chosen")!=PRIMARY_ORIGIN.encode():
-        raise SystemExit("Native primary not chosen; backup initial activation refused")
+    return enrollment.verify_existing(client,h.d["rpcOrigin"]["earlyTransition"]["incumbentGenesis"],h.bootstrap_api)
 
 def verify_own_snapshot():
     manifest=json.loads((h.h.SNAP/"manifest.json").read_text())
@@ -50,7 +46,7 @@ def verify_own_snapshot():
     return manifest,receipt
 
 def main():
-    require_initial_primary()
+    require_native_enrollment()
     (h.STATE/"job-start").write_text(str(time.time()))
     manifest,receipt=verify_own_snapshot()
     (h.STATE/"genesis.json").write_text(json.dumps(manifest["genesis"]))
@@ -68,7 +64,7 @@ def main():
         if native["block"]!=manifest["block"] or native["parentBatchCount"]!=receipt["parentBatchCount"]:
             raise SystemExit("Backup current canonical checkpoint differs")
         h.h.clean_stop()
-        require_initial_primary()
+        require_native_enrollment()
         h.runtime(coordinated_backup=True)
         h.mainnet_wait("Native backup runtime identity",h.identity,timeout=90)
         checkout=pathlib.Path(os.environ["GITHUB_WORKSPACE"])/"canonical-journal"
