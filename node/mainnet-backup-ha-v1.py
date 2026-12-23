@@ -204,13 +204,18 @@ def run_backup():
             # Qualification is complete. Service is a separate planned slot,
             # not an unfinished startup check.
             h.heartbeat_stage("Backup scheduled service slot")
-            h.heartbeat_update(serving=True,stage_deadline_seconds=36000)
-            slot_end=time.monotonic()+18000
+            job_start=float(os.environ["BACKUP_JOB_STARTED_EPOCH"])
+            age=max(0.0,time.time()-job_start)
+            wall_end=job_start+18000
+            slot_end=time.monotonic()+max(0.0,18000-age)
+            def remaining():
+                return max(0.0,min(slot_end-time.monotonic(),wall_end-time.time()))
+            h.heartbeat_update(serving=True,stage_deadline_seconds=remaining()+10)
             last_mode=None
             next_report=0
             failed_since=None
-            print("Backup scheduled service started; slot ends in 300 minutes",flush=True)
-            while time.monotonic()<slot_end:
+            print("Backup scheduled service started; total job age seconds",round(age,1),"slot remaining seconds",round(remaining(),1),flush=True)
+            while remaining()>0:
                 mode=tenure.tick()
                 now=time.monotonic()
                 if mode in ("reconciliation_failed","reconciliation_backoff"):
@@ -220,8 +225,8 @@ def run_backup():
                     failed_since=None
                 if mode!=last_mode or now>=next_report:
                     height=h.h.num(h.CHILD,"eth_blockNumber")
-                    event={"run":os.environ["GITHUB_RUN_ID"],"chainId":7333,"mode":mode,"childHeight":height,"epoch":time.time(),"slotRemainingSeconds":round(max(0,slot_end-now),1)}
-                    h.heartbeat_update(child_height=height,child_height_epoch=time.time(),backup_mode=mode,backup_next_handoff_seconds=event["slotRemainingSeconds"])
+                    event={"run":os.environ["GITHUB_RUN_ID"],"chainId":7333,"mode":mode,"childHeight":height,"epoch":time.time(),"slotRemainingSeconds":round(remaining(),1),"jobAgeSeconds":round(max(0,time.time()-job_start),1)}
+                    h.heartbeat_update(child_height=height,child_height_epoch=time.time(),backup_mode=mode,backup_next_handoff_seconds=event["slotRemainingSeconds"],backup_job_age_seconds=event["jobAgeSeconds"])
                     if mode!=last_mode:
                         with (h.E/"native-backup-tenure-events.jsonl").open("a") as stream:
                             stream.write(json.dumps(event,sort_keys=True)+"\n")
@@ -229,7 +234,7 @@ def run_backup():
                     print("Backup service status:",mode,"child height",height,"slot remaining seconds",event["slotRemainingSeconds"],flush=True)
                     last_mode=mode
                     next_report=now+30
-                time.sleep(min(.25,max(0,slot_end-time.monotonic())))
+                time.sleep(min(.25,remaining()))
         h.heartbeat_stage("Backup close tenure")
         tenure.close();tenure=None
         if stop_origin:stop_origin();stop_origin=None

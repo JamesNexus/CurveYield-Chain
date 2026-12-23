@@ -35,6 +35,9 @@ jobs:
       STAGE: '1'
       PREDECESSOR: '0'
     steps:
+      - name: Start absolute backup rotation clock
+        run: |
+          echo "BACKUP_JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
