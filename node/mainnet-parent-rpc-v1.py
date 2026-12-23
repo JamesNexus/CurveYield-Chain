@@ -12,7 +12,7 @@ https://docs.blockpi.io/basic-tutorials/best-practices
 https://docs.blockpi.io/build/api-reference/arbitrum
 """
 import concurrent.futures as cf
-import itertools, json, os, re, threading, time, urllib.request, urllib.error
+import hashlib, itertools, json, os, re, threading, time, urllib.request, urllib.error
 from email.utils import parsedate_to_datetime
 from collections import deque, OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +54,8 @@ HTTP_RATE_PER_SLOT=1.0
 BATCH_WINDOW=0.05
 CACHE_MAX_ENTRIES=256
 CACHE_MAX_RESULT_BYTES=65536
+# Exact block-hash results are immutable; retain through the 315-minute node slot.
+IMMUTABLE_HASH_TTL=315*60
 SLOT = int(os.environ.get("STAGE","1"))
 SERIAL = itertools.count(1)
 
@@ -492,9 +494,9 @@ def read_cache_policy(request):
     if method=="eth_chainId" and not params: ttl=3600
     elif method=="eth_blockNumber" and not params: ttl=0.25
     elif method=="eth_gasPrice" and not params: ttl=1
-    elif method=="eth_getBlockByHash" and len(params)==2 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=60
-    elif method=="eth_getBlockReceipts" and len(params)==1 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=60
-    elif method=="eth_getLogs" and len(params)==1 and isinstance(params[0],dict) and isinstance(params[0].get("blockHash"),str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]["blockHash"]): ttl=60
+    elif method=="eth_getBlockByHash" and len(params)==2 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=IMMUTABLE_HASH_TTL
+    elif method=="eth_getBlockReceipts" and len(params)==1 and isinstance(params[0],str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]): ttl=IMMUTABLE_HASH_TTL
+    elif method=="eth_getLogs" and len(params)==1 and isinstance(params[0],dict) and isinstance(params[0].get("blockHash"),str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",params[0]["blockHash"]): ttl=IMMUTABLE_HASH_TTL
     if not ttl:
         # Coalesce concurrent identical fixed-reference read requests without
         # retaining results across time or reorgs. Never cache mutable nonces,
@@ -523,9 +525,152 @@ def cacheable_result(request,response):
         return isinstance(value,list) and all(isinstance(x,dict) and str(x.get("blockHash","")).lower()==expected.lower() for x in value)
     return False
 
+# A consecutive failure budget belongs to the exact read, not to its JSON-RPC
+# ID or selected provider. Do not apply read suppression to signed writes.
+REPEAT_FAILURE_LIMIT=15
+REPEAT_FAILURE_CODE=-32099
+def logical_read_class(request):
+    method=request.get("method","")
+    params=request.get("params") or []
+    if method=="eth_getBlockByNumber" and isinstance(params,list) and params:
+        tag=params[0]
+        if isinstance(tag,str) and tag in ("latest","safe","finalized","pending","earliest"):
+            return method+":"+tag
+        if isinstance(tag,str) and re.fullmatch(r"0x[0-9a-fA-F]+",tag):return method+":fixed-number"
+    if method=="eth_getLogs" and isinstance(params,list) and params and isinstance(params[0],dict):
+        f=params[0]
+        if "blockHash" in f:return method+":hash"
+        if all(isinstance(f.get(k),str) and re.fullmatch(r"0x[0-9a-fA-F]+",f[k]) for k in ("fromBlock","toBlock")):
+            return method+":fixed-range"
+        return method+":moving-range"
+    if method=="eth_call":return method+(":historical" if historical_call(request) else ":head")
+    return method
+
+class ConsecutiveReadBudget:
+    def __init__(self):
+        self.states={}
+        self.limit_hits=0
+        self.blocked=0
+        self.delayed=0
+    @staticmethod
+    def key(request):
+        if request.get("method")==WRITE:return None
+        data=json.dumps([request.get("method"),request.get("params") or []],sort_keys=True,separators=(",",":"))
+        return hashlib.sha256(data.encode()).digest()
+    def admission(self,key,now):
+        if key is None:return "ready"
+        n,ready,inflight=self.states.get(key,(0,0.0,False))
+        if n>=REPEAT_FAILURE_LIMIT:return "limit"
+        if inflight or now<ready:return "wait"
+        return "ready"
+    def reserve(self,key):
+        if key is None:return
+        n,ready,_=self.states.get(key,(0,0.0,False))
+        self.states[key]=(n,ready,True)
+    def complete(self,key,success,now):
+        if key is None:return 0
+        n,_,_=self.states.get(key,(0,0.0,False))
+        if success:
+            self.states.pop(key,None)
+            return 0
+        n=min(n+1,REPEAT_FAILURE_LIMIT)
+        self.states[key]=(n,now+n,False)
+        if n==REPEAT_FAILURE_LIMIT:self.limit_hits+=1
+        return n
+    def summary(self):
+        return {"repeat_limit_hits":self.limit_hits,"repeat_blocked":self.blocked,
+                "repeat_delayed":self.delayed,"repeat_tracked":len(self.states)}
+
+class FinalizedReadCache:
+    """Passive, bounded cache. No provider calls are initiated by this class.
+
+    Two verified public providers must independently observe the same finalized
+    header and the same exact historical result before it can be reused.
+    Conflicting observations disable reuse, never return a guessed result.
+    """
+    def __init__(self):
+        self.height=-1
+        self.anchors=OrderedDict()
+        self.pending=OrderedDict()
+        self.values=OrderedDict()
+        self.conflicts=set()
+        self.disabled=False
+        self.hits=0
+        self.qualified=0
+        self.conflict_count=0
+    @staticmethod
+    def number(value):
+        return int(value,16) if isinstance(value,str) and re.fullmatch(r"0x[0-9a-fA-F]+",value) else None
+    @staticmethod
+    def hash_ok(value):
+        return isinstance(value,str) and bool(re.fullmatch(r"0x[0-9a-fA-F]{64}",value))
+    def observe_anchor(self,request,value,provider):
+        if request.get("method")!="eth_getBlockByNumber" or request.get("params")!=["finalized",False]:return
+        if not isinstance(value,dict):return
+        number=self.number(value.get("number"));block_hash=value.get("hash")
+        if number is None or not self.hash_ok(block_hash):return
+        h=block_hash.lower();prior=self.anchors.get(number)
+        if prior is not None and prior[0]!=h:
+            self.disabled=True;self.values.clear();self.pending.clear();self.conflict_count+=1;return
+        votes=prior[1] if prior is not None else set()
+        votes.add(provider);self.anchors[number]=(h,votes);self.anchors.move_to_end(number)
+        if len(votes)>=2:self.height=max(self.height,number)
+        while len(self.anchors)>64:self.anchors.popitem(last=False)
+    def bounds(self,request):
+        if self.disabled or self.height<0:return None
+        m=request.get("method");ps=request.get("params")
+        if not isinstance(ps,list):return None
+        if m=="eth_getBlockByNumber" and len(ps)==2 and type(ps[1]) is bool:
+            n=self.number(ps[0]); bounds=(n,n)
+        elif m=="eth_getLogs" and len(ps)==1 and isinstance(ps[0],dict) and "blockHash" not in ps[0]:
+            bounds=(self.number(ps[0].get("fromBlock")),self.number(ps[0].get("toBlock")))
+        else:return None
+        a,b=bounds
+        return bounds if a is not None and b is not None and 0<=a<=b<=self.height else None
+    def valid(self,request,value,bounds):
+        m=request["method"];a,b=bounds
+        if m=="eth_getBlockByNumber":
+            return isinstance(value,dict) and self.number(value.get("number"))==a and self.hash_ok(value.get("hash"))
+        if m=="eth_getLogs":
+            return isinstance(value,list) and all(isinstance(x,dict) and self.number(x.get("blockNumber")) is not None and a<=self.number(x["blockNumber"])<=b and self.hash_ok(x.get("blockHash")) and x.get("removed",False) is False for x in value)
+        return False
+    def observe(self,request,value,provider):
+        if self.disabled:return
+        self.observe_anchor(request,value,provider)
+        bounds=self.bounds(request)
+        if bounds is None or not self.valid(request,value,bounds):return
+        key=ConsecutiveReadBudget.key(request)
+        if key in self.conflicts:return
+        encoded=json.dumps(value,sort_keys=True,separators=(",",":")).encode()
+        if len(encoded)>CACHE_MAX_RESULT_BYTES:return
+        digest=hashlib.sha256(encoded).digest();prior=self.pending.get(key)
+        if prior is not None and prior[0]!=digest:
+            self.conflicts.add(key);self.pending.pop(key,None);self.values.pop(key,None);self.conflict_count+=1
+            # A very large conflict set is a provider integrity issue, so
+            # fail open to ordinary fresh reads rather than grow without bound.
+            if len(self.conflicts)>CACHE_MAX_ENTRIES:self.disabled=True;self.values.clear();self.pending.clear()
+            return
+        votes=prior[1] if prior is not None else set()
+        votes.add(provider);self.pending[key]=(digest,votes);self.pending.move_to_end(key)
+        if len(votes)>=2:
+            if key not in self.values:self.qualified+=1
+            self.values[key]=value;self.values.move_to_end(key)
+        while len(self.pending)>CACHE_MAX_ENTRIES:
+            dropped,_=self.pending.popitem(last=False);self.values.pop(dropped,None)
+        while len(self.values)>CACHE_MAX_ENTRIES:self.values.popitem(last=False)
+    def lookup(self,request):
+        if self.bounds(request) is None:return False,None
+        key=ConsecutiveReadBudget.key(request)
+        if key not in self.values:return False,None
+        self.hits+=1;self.values.move_to_end(key)
+        return True,self.values[key]
+    def summary(self):
+        return {"finalized_cache_height":self.height,"finalized_cache_hits":self.hits,"finalized_cache_qualified":self.qualified,"finalized_cache_conflicts":self.conflict_count,"finalized_cache_disabled":self.disabled}
+
 class Task:
     def __init__(self,request):
         self.original=request
+        self.repeat_key=ConsecutiveReadBudget.key(request)
         self.request={**request,"id":next(SERIAL)}
         self.future=cf.Future()
         self.until=time.monotonic()+22
@@ -537,6 +682,22 @@ class Task:
         self.retried_after_cooldown=False
     def finish(self,response):
         if not self.future.done(): self.future.set_result({**response,"id":self.original.get("id")})
+
+def local_parent_checkpoint_candidate():
+    """Inspect existing pinned data locally; no network on startup."""
+    if os.environ.get("CURVEYIELD_PARENT_STATE_RESTORE")!="1":return None
+    import pathlib,importlib.util
+    root=pathlib.Path(__file__).resolve().parent
+    digest="ea0b145886af947c0b1df08697e31eb5896ed645286e1503d484ea2819a69366"
+    segment=root/"parent-state"/"checkpoints"/("42161-535880623-"+digest+".json")
+    try:
+        if segment.stat().st_size>2*1024*1024:return None
+        data=json.loads(segment.read_text())
+        spec=importlib.util.spec_from_file_location("parent_checkpoint_eligibility",root/"parent-state-bundle-qualification-v1.py")
+        q=importlib.util.module_from_spec(spec);spec.loader.exec_module(q)
+        if q.b.sha(data)!=digest or data.get("source_commit")!="40ae7ca0c7cadf20115d2e1251562c7598671756":return None
+        return (q,data)
+    except (Exception,SystemExit):return None
 
 def load_verified_parent_checkpoint():
     # Explicit candidate opt-in. The accepted source and digest are pinned
@@ -613,6 +774,13 @@ class Router:
         self.cursor=0
         self.last_summary=time.monotonic()
         self.pending=[]
+        self.repeat_budget=ConsecutiveReadBudget()
+        self.logical_method_counts={}
+        self.finalized_reads=FinalizedReadCache()
+        self.logical_read_classes={}
+        self.logical_read_fingerprints=OrderedDict()
+        self.logical_duplicate_reads={}
+        self.logical_read_evictions=0
         self.cache=OrderedDict()
         self.inflight_reads={}
         self.cache_hits=0
@@ -626,7 +794,10 @@ class Router:
         self.log_range_last=None
         self.log_range_result_count=0
         self.log_broad_coverage={}
-        self.parent_state=load_verified_parent_checkpoint()
+        self.parent_state=None
+        self.parent_state_candidate=local_parent_checkpoint_candidate()
+        self.parent_state_matches=0
+        self.parent_state_started=False
         self.cv=threading.Condition()
         self.pool=cf.ThreadPoolExecutor(max_workers=len(self.endpoints))
         print("Parent RPC slot",SLOT,"endpoints",
@@ -669,10 +840,48 @@ class Router:
                 if sum(y-x+1 for x,y in merged)==old_covered:metric["duplicates"]+=1
                 if len(merged)<=4096:metric["spans"]=merged
 
+    def qualify_parent_state_when_needed(self,request):
+        if self.parent_state_started or self.parent_state_candidate is None or request.get("method")!="eth_call":return
+        q,data=self.parent_state_candidate
+        key=q.b.call_identity(request,data["number"],data["block_hash"],q.allowlist)
+        if key is None or key not in data["records"]:return
+        self.parent_state_matches+=1
+        # Repeated actual demand, not a speculative startup scan, justifies
+        # the optional fresh independent anchor observations.
+        if self.parent_state_matches<2:return
+        self.parent_state_started=True
+        def load():
+            verified=load_verified_parent_checkpoint()
+            with self.cv:
+                self.parent_state=verified
+                self.cv.notify_all()
+        threading.Thread(target=load,daemon=True).start()
+
     def submit(self,requests):
         tasks=[Task(r) for r in requests]
         with self.cv:
             for t in tasks:
+                method=t.original["method"]
+                self.logical_method_counts[method]=self.logical_method_counts.get(method,0)+1
+                category=logical_read_class(t.original)
+                self.logical_read_classes[category]=self.logical_read_classes.get(category,0)+1
+                # Fingerprints remain in memory; only method-level aggregate
+                # counts leave the process. A bounded LRU makes duplicate counts
+                # a lower bound, not an assertion that all calls are redundant.
+                key=t.repeat_key
+                if key is not None:
+                    if key in self.logical_read_fingerprints:
+                        self.logical_duplicate_reads[category]=self.logical_duplicate_reads.get(category,0)+1
+                    self.logical_read_fingerprints[key]=None
+                    self.logical_read_fingerprints.move_to_end(key)
+                    while len(self.logical_read_fingerprints)>4096:
+                        self.logical_read_fingerprints.popitem(last=False)
+                        self.logical_read_evictions+=1
+                found,value=self.finalized_reads.lookup(t.original)
+                if found:
+                    t.finish({"jsonrpc":"2.0","result":value})
+                    continue
+                self.qualify_parent_state_when_needed(t.original)
                 if self.parent_state is not None and t.original.get('method')=='eth_call':
                     value=self.parent_state.lookup(t.original)
                     if value is not None:
@@ -805,7 +1014,7 @@ class Router:
                 now=time.monotonic()
                 if now-self.last_summary>=60:
                     print("RPC_USAGE "+json.dumps([p.summary(now) for p in self.endpoints],separators=(",",":")),flush=True)
-                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"log_range_completed":self.log_range_completed,"log_range_duplicates":self.log_range_duplicates,"log_range_distinct_bounded":len(self.log_range_fingerprints),"log_range_first":self.log_range_first,"log_range_high":self.log_range_high,"log_range_last":self.log_range_last,"log_range_result_count":self.log_range_result_count,"broad_coverage":[{"successful":v["successful"],"duplicates":v["duplicates"],"first":v["spans"][0][0],"high":v["spans"][-1][1],"covered":sum(y-x+1 for x,y in v["spans"]),"spans":len(v["spans"])} for v in self.log_broad_coverage.values() if v["spans"]],"queue":len(self.pending)},separators=(",",":")),flush=True)
+                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"parent_state_matches":self.parent_state_matches,"parent_state_started":self.parent_state_started,"log_range_completed":self.log_range_completed,"log_range_duplicates":self.log_range_duplicates,"log_range_distinct_bounded":len(self.log_range_fingerprints),"log_range_first":self.log_range_first,"log_range_high":self.log_range_high,"log_range_last":self.log_range_last,"log_range_result_count":self.log_range_result_count,"broad_coverage":[{"successful":v["successful"],"duplicates":v["duplicates"],"first":v["spans"][0][0],"high":v["spans"][-1][1],"covered":sum(y-x+1 for x,y in v["spans"]),"spans":len(v["spans"])} for v in self.log_broad_coverage.values() if v["spans"]],"queue":len(self.pending),"logical_method_counts":self.logical_method_counts,"logical_read_classes":self.logical_read_classes,"logical_duplicate_reads":self.logical_duplicate_reads,"logical_read_evictions":self.logical_read_evictions,**self.repeat_budget.summary(),**self.finalized_reads.summary()},separators=(",",":")),flush=True)
                     self.last_summary=now
                 if not self.pending: continue
                 self.cv.wait(BATCH_WINDOW) # coalesce concurrent Nitro requests
@@ -816,6 +1025,17 @@ class Router:
                 for t in sorted(self.pending,key=lambda t:t.request["method"]!=WRITE):
                     if now>=t.until:
                         t.finish(reply(t.original,-32002,"Parent RPC request deadline exceeded"))
+                        continue
+                    admission=self.repeat_budget.admission(t.repeat_key,now)
+                    if admission=="limit":
+                        self.repeat_budget.blocked+=1
+                        t.finish(reply(t.original,REPEAT_FAILURE_CODE,"Parent RPC consecutive failure limit reached (15)"))
+                        continue
+                    if admission=="wait":
+                        if not getattr(t,"repeat_delay_recorded",False):
+                            self.repeat_budget.delayed+=1
+                            t.repeat_delay_recorded=True
+                        keep.append(t)
                         continue
                     # An identity request can be answered from any successful
                     # provider probe; do not send it again to the upstream.
@@ -886,6 +1106,7 @@ class Router:
                         keep.append(t)
                         continue
                     p,cost=chosen
+                    self.repeat_budget.reserve(t.repeat_key)
                     groups[p].append((t,cost))
                     self.cursor=(self.endpoints.index(p)+1)%len(self.endpoints)
                 self.pending=keep
@@ -897,6 +1118,14 @@ class Router:
                     p.reserve_send(now)
                     self.pool.submit(self.complete,p,g,use,None)
                 if self.pending: self.cv.wait(.05)
+
+    @staticmethod
+    def report_workflow_retry(t,count):
+        # Only report a retry for a tagged workflow request, not a background
+        # Nitro request. No payload or endpoint is logged.
+        request_id=t.original.get("id")
+        if isinstance(request_id,str) and re.fullmatch(r"cyworkflow-[0-9a-f]{32}",request_id) and 0<count<REPEAT_FAILURE_LIMIT:
+            print("RPC_WORKFLOW_RETRY "+json.dumps({"id":request_id,"failure_count":count,"epoch":time.time(),"delay_seconds":count},separators=(",",":")),flush=True)
 
     def complete(self,p,group,use,probe):
         requests=[probe] if probe else [t.request for t,_ in group]
@@ -971,6 +1200,16 @@ class Router:
                     if not limited and not p.disabled:p.cool=max(p.cool,now+2)
             for t,_ in group:
                 r=results.get(t.request["id"])
+                if p.kind=="public" and p.verified and not p.disabled and isinstance(r,dict) and "result" in r and "error" not in r:
+                    self.finalized_reads.observe(t.request,r["result"],p.name)
+                # Count actual provider outcomes once, including corroborated
+                # reverts; an optional call may receive an ordinary RPC error
+                # without aborting the node. The caller classifies requiredness.
+                failure_count=self.repeat_budget.complete(t.repeat_key,isinstance(r,dict) and "result" in r and "error" not in r,now)
+                if failure_count>=REPEAT_FAILURE_LIMIT:
+                    print("RPC_REPEAT_LIMIT "+json.dumps({"method":t.request["method"],"consecutive_failures":failure_count,"epoch":time.time()},separators=(",",":")),flush=True)
+                    t.finish(reply(t.original,REPEAT_FAILURE_CODE,"Parent RPC consecutive failure limit reached (15)"))
+                    continue
                 limited_item=r is not None and (rate_error(r) or (p.kind=="drpc" and
                              (r.get("error") or {}).get("code") in (15,31)))
                 # dRPC range/result caps and free-tier timeouts are
@@ -996,6 +1235,7 @@ class Router:
                         t.last=r
                         t.tried.add(p.name)
                         if p.kind=="public":t.public_attempts[p.name]=2
+                        self.report_workflow_retry(t,failure_count)
                         self.pending.append(t)
                         continue
                     provider_rejected=True
@@ -1015,6 +1255,7 @@ class Router:
                 # Preserve the existing same-bytes write retry policy.
                 if t.request["method"]!=WRITE or not limited or (r is not None and not limited_item):
                     t.tried.add(p.name)
+                self.report_workflow_retry(t,failure_count)
                 self.pending.append(t)
             p.busy=False
             self.cv.notify_all()
@@ -1123,6 +1364,8 @@ def paid_plan_read_selftest():
     router=object.__new__(Router)
     router.cv=threading.Condition()
     router.pending=[]
+    router.repeat_budget=ConsecutiveReadBudget()
+    router.finalized_reads=FinalizedReadCache()
     p=Endpoint("test-public","http://127.0.0.1:1","public")
     task=Task({"jsonrpc":"2.0","id":1,"method":"eth_call","params":[]})
     denied={"error":{"code":-16401,"message":"Method 'eth_call' is available for paid plans only."}}

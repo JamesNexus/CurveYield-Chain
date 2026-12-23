@@ -102,10 +102,65 @@ def is_parent_read(method):
         "eth_gasPrice","eth_feeHistory","eth_maxPriorityFeePerGas","eth_createAccessList",
         "eth_config","net_version","net_listening","net_peerCount","web3_clientVersion")
 
+def rpc_attempt_started(observed):
+    base=watchdog_policy.hard_stage_started(observed)
+    if (observed.get("rpc_retry_phase")==observed.get("phase") and
+        observed.get("rpc_retry_group")==watchdog_policy.group(observed["stage"]) and
+        observed.get("rpc_retry_group_since")==observed.get("group_since")):
+        return max(base,observed.get("rpc_retry_attempt_since",base))
+    return base
+
+def apply_workflow_retry_event(observed,event):
+    active=observed.get("active_parent_rpc")
+    if not isinstance(active,dict) or event.get("id")!=active.get("id"):return None
+    n=event.get("failure_count");epoch=event.get("epoch");delay=event.get("delay_seconds")
+    if type(n) is not int or not 0<n<15 or type(delay) is not int or delay!=n or not isinstance(epoch,(int,float)):return None
+    if epoch<active.get("started",0) or n<=active.get("last_failure",0):return None
+    if (active.get("phase"),active.get("group_since"),active.get("group"))!=(observed.get("phase"),observed.get("group_since"),watchdog_policy.group(observed["stage"])):return None
+    return {"active_parent_rpc":{**active,"last_failure":n},"rpc_retry_phase":observed["phase"],
+        "rpc_retry_group":active["group"],"rpc_retry_group_since":observed["group_since"],
+        "rpc_retry_attempt_since":epoch+delay,"rpc_retry_method":active["method"],"rpc_retry_attempt":n+1,"rpc_retry_delay_seconds":delay}
+
+def observe_router_retry():
+    # Local log only; never query either blockchain for watchdog progress.
+    path=E/"parent-rpc.log"
+    with HEARTBEAT_LOCK: active=HEARTBEAT.get("active_parent_rpc")
+    if not isinstance(active,dict):return
+    try:
+        with path.open("rb") as f:
+            f.seek(max(0,path.stat().st_size-65536))
+            lines=f.read().decode("utf-8",errors="replace").splitlines()
+    except OSError:return
+    for line in lines:
+        if not line.startswith("RPC_WORKFLOW_RETRY "):continue
+        try:event=json.loads(line[len("RPC_WORKFLOW_RETRY "):])
+        except ValueError:continue
+        if not isinstance(event,dict):continue
+        with HEARTBEAT_LOCK:
+            update=apply_workflow_retry_event(HEARTBEAT,event)
+            if update is not None:HEARTBEAT.update(update)
+
 def observed_rpc(url,method,params=()):
+    failures=0
     while True:
         try:
-            result=original_rpc(url,method,params)
+            if url==RPC:
+                with HEARTBEAT_LOCK:
+                    counts=HEARTBEAT.setdefault("workflow_parent_rpc_counts",{})
+                    stage=watchdog_policy.group(HEARTBEAT["stage"])
+                    bucket=counts.setdefault(stage,{})
+                    bucket[method]=bucket.get(method,0)+1
+            if url==RPC and is_parent_read(method):
+                import uuid
+                request_id="cyworkflow-"+uuid.uuid4().hex
+                with HEARTBEAT_LOCK:
+                    HEARTBEAT["active_parent_rpc"]={"id":request_id,"started":time.time(),"last_failure":0,
+                        "method":method,"phase":HEARTBEAT["phase"],"group":watchdog_policy.group(HEARTBEAT["stage"]),"group_since":HEARTBEAT["group_since"]}
+                try:result=original_rpc(url,method,params,request_id=request_id)
+                finally:
+                    with HEARTBEAT_LOCK:
+                        if (HEARTBEAT.get("active_parent_rpc") or {}).get("id")==request_id:HEARTBEAT.pop("active_parent_rpc",None)
+            else:result=original_rpc(url,method,params)
             break
         except (OSError,RuntimeError,ValueError) as exc:
             if url in (CHILD,RPC):
@@ -118,16 +173,27 @@ def observed_rpc(url,method,params=()):
             # that is a correctness result, not an availability fault.
             if isinstance(exc,h.RpcError) and (str(exc.code)=="3" or "execution reverted" in exc.message.lower()):
                 raise
+            # The router's exact-call gate must not be defeated by resubmission.
+            if isinstance(exc,h.RpcError) and exc.code==-32099:
+                raise
+            failures+=1
+            if failures>=15:
+                raise h.RpcError(method,-32099,"Parent RPC consecutive failure limit reached (15)") from exc
             with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
             limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,observed["phase"],observed["stage"],observed["serving"])
-            stamp=watchdog_policy.hard_stage_started(observed)
-            remaining=limit-(time.time()-stamp)
-            if remaining<=0:
-                WATCHDOG_TRIP.update(stage=observed["stage"],elapsed_seconds=round(time.time()-stamp,3),limit_seconds=limit,basis=basis)
-                raise StageWatchdogExpired("Parent read providers exhausted within measured stage deadline")
-            # Router rotates eligible providers, then a fresh bounded request
-            # may recover from a transient shared outage; never reset stage age.
-            time.sleep(min(.25,remaining))
+            # Real failed retry resets the attempt timer for the same step,
+            # not total phase elapsed time or the consecutive failure count.
+            # The deliberate sleep takes place before the new attempt starts.
+            delay=float(failures)
+            if elapsed()+delay>=350*60:
+                raise StageWatchdogExpired("Parent retry would exceed absolute job deadline")
+            with HEARTBEAT_LOCK:
+                if (HEARTBEAT["phase"],HEARTBEAT["stage"],HEARTBEAT["group_since"])!=(observed["phase"],observed["stage"],observed["group_since"]):
+                    raise h.RpcError(method,-32002,"Parent RPC stage changed before retry") from exc
+                HEARTBEAT.update(rpc_retry_phase=observed["phase"],rpc_retry_group=watchdog_policy.group(observed["stage"]),
+                    rpc_retry_group_since=observed["group_since"],rpc_retry_attempt_since=time.time()+delay,
+                    rpc_retry_method=method,rpc_retry_attempt=failures+1,rpc_retry_delay_seconds=delay)
+            time.sleep(delay)
     if url==CHILD:
         if method=="eth_blockNumber" and isinstance(result,str) and re.fullmatch(r"0x[0-9a-fA-F]+",result):
             heartbeat_update(child_height=int(result,16),child_height_epoch=time.time())
@@ -206,6 +272,15 @@ def diagnostic_state(label,save=True):
         if optimizations:
             try: state["rpc_optimization"]=json.loads(optimizations[-1])
             except ValueError: pass
+        limit_events=[]
+        for line in lines:
+            if not line.startswith("RPC_REPEAT_LIMIT "):continue
+            try:
+                item=json.loads(line[len("RPC_REPEAT_LIMIT "):])
+                if isinstance(item,dict) and isinstance(item.get("method"),str) and item.get("consecutive_failures")==15:
+                    limit_events.append({k:item.get(k) for k in ("method","consecutive_failures","epoch")})
+            except ValueError:pass
+        if limit_events:state["rpc_repeat_limit_events"]=limit_events[-32:]
     # Nitro may log credentials or calldata. Keep known diagnostic categories
     # and conservatively redacted message text in the run artifact only.
     try:
@@ -233,13 +308,25 @@ def diagnostic_state(label,save=True):
             }
             failure_labels=[key for key,patterns in reason_patterns.items() if any(term in low for term in patterns)]
             rpc_methods=[m for m in ("eth_getLogs","eth_call","eth_getBlockByNumber","eth_getBlockByHash","eth_getTransactionReceipt","eth_getTransactionByHash","eth_getBlockReceipts","eth_config") if m.lower() in low]
+            # Machine-only attribution of the repeated assertion preparation.
+            # Match known messages, never persist raw errors, transaction data or hashes.
+            assertion_patterns={
+                "assertion_submission_failed":("could not submit latest assertion",),
+                "assertion_estimate_rejected":("gas estimation errored", "test execution of tx errored"),
+                "awaiting_new_batches":("waiting for more batches", "batch not yet found"),
+                "awaiting_assertion_finality":("assertion not yet finalized", "not yet visible at configured rpc head"),
+                "execution_reverted":("execution reverted",),
+                "mentions_stake_or_balance":("insufficient funds", "insufficient stake", "insufficient balance"),
+                "mentions_allowance":("insufficient allowance", "allowance too low"),
+            }
+            assertion_labels=[key for key,patterns in assertion_patterns.items() if any(pattern in low for pattern in patterns)]
             # Do not store raw structured fields or lines containing sensitive markers.
             if re.search(r"secret|private.?key|token|password|authorization|credential|https?://|wss?://|calldata|raw.?transaction",line,re.I):
-                events.append({"categories":found,"failure_labels":failure_labels,"rpc_methods":rpc_methods,"message":"Sensitive details omitted"})
+                events.append({"categories":found,"failure_labels":sorted(set(failure_labels+assertion_labels)),"rpc_methods":rpc_methods,"message":"Sensitive details omitted"})
                 continue
             msg=re.split(r"\s+[A-Za-z_][A-Za-z0-9_.-]*=",line,maxsplit=1)[0]
             msg=re.sub(r"(?:0x)?[A-Fa-f0-9]{32,}|[A-Za-z0-9_+/=-]{32,}","[redacted]",msg)
-            events.append({"categories":found,"failure_labels":failure_labels,"rpc_methods":rpc_methods,"message":msg[:240]})
+            events.append({"categories":found,"failure_labels":sorted(set(failure_labels+assertion_labels)),"rpc_methods":rpc_methods,"message":msg[:240]})
         state["nitro_events"]=events[-40:]
     except (OSError,subprocess.SubprocessError): pass
     E.mkdir(parents=True,exist_ok=True)
@@ -393,10 +480,11 @@ class StageWatchdogExpired(BaseException):
 
 def stage_watchdog(stop):
     while not stop.wait(0.1):
+        observe_router_retry()
         with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
         phase,label=observed["phase"],observed["stage"]
         limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,phase,label,observed["serving"])
-        stamp=watchdog_policy.hard_stage_started(observed)
+        stamp=rpc_attempt_started(observed)
         step_limit=observed.get("stage_deadline_seconds")
         if isinstance(step_limit,(int,float)): limit=min(limit,step_limit)
         age=time.time()-stamp
@@ -505,6 +593,8 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
             persist_diagnostics(state)
             raise
         except (OSError,KeyError,ValueError,RuntimeError,subprocess.CalledProcessError) as e:
+            if isinstance(e,h.RpcError) and e.code==-32099:
+                fail_wait(label,"Required Arbitrum RPC exhausted 15 consecutive failures")
             now=time.monotonic()
             failures+=1
             missing=any(not port_ready(p) for p in ports)
@@ -519,6 +609,11 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
                       "rpc_code",getattr(e,"code",None),flush=True)
                 last_report=now
         now=time.monotonic()
+        with HEARTBEAT_LOCK: current=dict(HEARTBEAT)
+        retry_start=rpc_attempt_started(current)
+        initial=watchdog_policy.hard_stage_started(current)
+        if current.get("stage")==label and retry_start>initial:
+            deadline=min(job_deadline,max(deadline,now+max(0,retry_start-time.time()+min(stage_limit,timeout))))
         observe_progress(now)
         if now-last_report>=60:
             print(label+": pending",flush=True)

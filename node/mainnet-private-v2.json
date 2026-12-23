@@ -30,7 +30,8 @@
     "sequencer": true,
     "delayed-sequencer": {
       "enable": true,
-      "use-merge-finality": true
+      "use-merge-finality": true,
+      "rescan-interval": "15s"
     },
     "batch-poster": {
       "enable": false,

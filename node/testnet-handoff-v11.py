@@ -48,9 +48,9 @@ class RpcError(RuntimeError):
         self.method,self.code,self.message=method,code,message
         super().__init__(f"{method} RPC error {code}: {message[:180]}")
 _parent_next=0.0
-def rpc(url, method, params=()):
+def rpc(url, method, params=(), request_id=1):
     global _parent_next
-    q=urllib.request.Request(url,data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
+    q=urllib.request.Request(url,data=json.dumps({"jsonrpc":"2.0","id":request_id,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
     for attempt in range(7):
         if url==PARENT:
             time.sleep(max(0,_parent_next-time.monotonic()))

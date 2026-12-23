@@ -1,0 +1,95 @@
+name: RPC efficiency candidate published-checkpoint boot (read-only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [arbitrum-rpc-efficiency-observer-20261223]
+    paths: ['.github/workflows/rpc-efficiency-observer-v1.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rpc-efficiency-candidate-observer-20261223
+  cancel-in-progress: false
+jobs:
+  observer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BACKUP_OBSERVER_MODE: '1'
+      CURVEYIELD_PARENT_STATE_RESTORE: '1'
+      CURVEYIELD_SPARSE_PARENT_RANGE: '1'
+      MAINNET_CONFIG: bridge/config-v105.json
+      MAINNET_DEPLOYMENT: node/mainnet-launch-v1.json
+      STAGE: '1'
+      PREDECESSOR: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install existing non-signing observer dependencies
+        timeout-minutes: 2
+        run: |
+          mkdir -p evidence
+          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2
+          python3 -m py_compile node/mainnet-backup-observer-v1.py node/mainnet-handoff-v3.py node/mainnet-journal-v1.py
+          python3 node/mainnet-parent-rpc-v1.py --self-test-tip
+      - name: Materialize exact verified primary binary and checkpoint
+        timeout-minutes: 3
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess,zipfile,shutil
+          from pathlib import Path
+          primary="curveyield3/CurveYield-Chain"
+          root=Path(os.environ["RUNNER_TEMP"])
+          state=root/"mainnet-runtime";state.mkdir(mode=0o700,exist_ok=True)
+          snap=root/"handoff-snapshot";snap.mkdir(exist_ok=False)
+          c=json.loads(Path(os.environ["MAINNET_CONFIG"]).read_text())
+          fix=c["infrastructure"]["hosting"]["productionRuntime"]["validatorGenesisFix"]
+          a=fix["artifact"]
+          def download(id,path):
+              with path.open("wb") as f:
+                  subprocess.run(["gh","api",f"repos/{primary}/actions/artifacts/{id}/zip"],stdout=f,stderr=subprocess.DEVNULL,check=True,timeout=90)
+          archive=root/"backup-nitro.zip"
+          download(int(a["artifactId"]),archive)
+          with archive.open("rb") as f:
+              assert hashlib.file_digest(f,"sha256").hexdigest()==a["artifactSha256"]
+          with zipfile.ZipFile(archive) as z:
+              m=json.loads(z.read("manifest.json"))
+              assert m["upstreamCommit"]==fix["upstreamCommit"] and m["binarySha256"]==a["binarySha256"]
+              assert m["buildRunId"]==a["buildRunId"] and m["sourceCommit"]==a["sourceCommit"]
+              assert m["patchSha256"]==a["patchSha256"]==hashlib.sha256(Path(fix["patch"]).read_bytes()).hexdigest()
+              assert m["rpcRetryPatchSha256"]==a["rpcRetryPatchSha256"]==hashlib.sha256(Path("sequencer/patches/bold-assertion-posting-interval.patch").read_bytes()).hexdigest()
+              binary=state/"nitro-genesis-fixed"
+              with z.open("nitro-genesis-fixed") as src,binary.open("wb") as dst:shutil.copyfileobj(src,dst)
+              with binary.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()==a["binarySha256"]
+              binary.chmod(0o555)
+          archive.unlink()
+          archive=root/"backup-snapshot.zip"
+          download(17018103275,archive)
+          with zipfile.ZipFile(archive) as z:
+              for name in ("manifest.json","snapshot.tar.gz"):
+                  with z.open(name) as src,(snap/name).open("wb") as dst:shutil.copyfileobj(src,dst)
+              m=json.loads((snap/"manifest.json").read_text())
+              assert m["run"]=="49776013514" and m["block"]["number"]==152
+              with (snap/"snapshot.tar.gz").open("rb") as f:
+                  assert hashlib.file_digest(f,"sha256").hexdigest()==m["sha256"]=="dcc62a7655f46ace7beb5cfeba412cca0afbbe6be81e5df8a066d9ee61857eb6"
+          archive.unlink()
+          print("Exact accepted binary and canonical snapshot verified.")
+          PY
+      # Capability-gated public-only reads; classified errors captured before cleanup.
+      # Bounded diagnostic: distinct successful broad range coverage only, no extra private reads.
+      - name: Boot disposable read-only candidate at published checkpoint
+        timeout-minutes: 9
+        run: python3 node/rpc-efficiency-observer-v1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backup-observer-receipt-${{ github.run_id }}
+          path: |
+            evidence/backup-observer-receipt.json
+            evidence/backup-observer-diagnostic-receipt.json
+            evidence/mainnet-rpc-diagnostics-summary.json
+            evidence/mainnet-stage-timings.jsonl
+          if-no-files-found: warn
+          retention-days: 30

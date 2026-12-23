@@ -1,0 +1,12 @@
+--- a/bold/assertions/poster.go
++++ b/bold/assertions/poster.go
+@@ -64,7 +64,8 @@
+ 				if ctx.Err() != nil {
+ 					return
+ 				}
+-				continue // We retry again in case of a non ctx error
++				// Unexpected errors retry at the configured posting interval,
++				// not in an immediate tight loop. Validation remains enabled.
+ 			}
+ 		} else {
+ 			exceedsMaxMempoolSizeEphemeralErrorHandler.Reset()

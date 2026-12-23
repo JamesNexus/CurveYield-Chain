@@ -1,0 +1,2554 @@
+{
+  "version": 105,
+  "status": "mainnet-handoff-failure-recovery-authorized",
+  "upstream": {
+    "repository": "https://github.com/OffchainLabs/token-bridge-contracts.git",
+    "commit": "353bdb157f5b0e0300397406b140866782dfb183",
+    "license": "Apache-2.0",
+    "checkoutPath": "bridge/upstream",
+    "sourceModified": false
+  },
+  "testnet": {
+    "parentChainId": 421614,
+    "childChainId": 7733,
+    "rollup": "0x5ae53523bf38044375de1be2d97bbcbe1fc79790",
+    "inbox": "0x26066d29596c33aed28cf175f735b7d4df2a5afb",
+    "upgradeExecutor": "0x9831e890685ff35f71c10c1a6a4a28d3da057612",
+    "nativeGasToken": "ETH",
+    "existingCreatorCandidate": "0x56C486D3786fA26cc61473C499A36Eb9CC1FbD8E",
+    "existingCreatorYbbSupport": "unverified: ybbL1Templates() reverted",
+    "verifiedYbbCreator": null,
+    "gasTokenMode": "existing ETH baseline; custom-token test deployment not selected"
+  },
+  "mainnet": {
+    "parentChainId": 42161,
+    "childChainId": 7333,
+    "rollup": "0xac3ec15201a21feed4600424ffa36531ac29a9b0",
+    "inbox": "0xde4d823525352007e64b9388d4b88bc1cfbba8bc",
+    "upgradeExecutor": "0xb610162fadcf2378eed64f83ab991f8eb5266752",
+    "nativeGasToken": "0xcd01ee483a91177dfd70e4feea4f9dfe150f3078",
+    "gasTokenMode": "custom ERC20 CurveYield (CYD); parent token and rollup deployed",
+    "feeTokenPricer": "0x34ac1f4e8ae118871e72445360d70e06e98445af",
+    "executionBlockInterval": {
+      "targetMilliseconds": 1000,
+      "nitroOption": "execution.sequencer.max-block-speed",
+      "nitroValue": "1s",
+      "semantics": "minimum delay between sequenced blocks; maximum production rate, not mandatory periodic blocks",
+      "upstreamDefaultMilliseconds": 250,
+      "status": "user-approved mainnet launch target; runtime not deployed"
+    },
+    "sequencing": {
+      "mode": "operator-authorized standard Nitro",
+      "permissionlessAdmission": false,
+      "publicSequencerParticipation": false,
+      "implementation": "pinned upstream Nitro v3.12.4; do not apply nitro-election patches",
+      "sequencerOperator": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+      "batchPoster": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+      "authorization": "existing Nitro operator configuration and owner-authorized SequencerInbox batch poster; retain separate validator and observer roles",
+      "status": "Selected; on-chain authorization and runtime pending."
+    },
+    "postDeploymentEconomics": {
+      "status": "user-directed deferral, 2026-11-28",
+      "features": [
+        "Revenue allocation router and activation",
+        "Buy-and-freeze swap routing and execution",
+        "Local and home permanent CYD freezer deployment and actual CYD settlement",
+        "Cross-chain freezer reporting and messaging configuration",
+        "Freezer-dependent fee payout activation"
+      ],
+      "policy": "Not launch prerequisites. Preserve the approved economic percentages and existing contracts/evidence. Revenue allocation is a simple fee router. Swap and reporting routes do not yet exist. No temporary recipient, fund diversion, or replacement fee mechanism selected by this amendment. Configure actual recipients and activate deferred fee paths when available. Standard Nitro validator, native bridge, and ordinary canonical withdrawal functionality remain in core scope. The designated Arbitrum One treasury and parent governance address is 0x47623C62f281807D615eeb4A2CEee9d97F9D3C49; preserve freezer custody and separate operator reimbursement."
+    },
+    "validation": {
+      "mode": "permissioned BoLD, privately operated",
+      "disableValidatorWhitelist": false,
+      "validatorAfkBlocks": 0,
+      "validators": [
+        "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45"
+      ],
+      "status": "Distinct validator credential verified; on-chain authorization and funding pending.",
+      "notes": "Use existing upstream allowlist and active MakeNodes validator; no public admission integration. Zero AFK period disables inactivity-based permissionless opening in pinned RollupUserLogic v3.2.0. Chain-ID fork escape hatch remains upstream. Loss of all authorized validators stalls assertion confirmation until restored or governance authorizes replacement. No production config applied."
+    },
+    "deploymentPreparation": {
+      "status": "Parent CYD, pricer, mint, ownership transfer, factory allowance and rollup creation confirmed; continue operator funding, native credit and private startup under existing sequence.",
+      "observedAt": "2026-11-30T11:24:18Z",
+      "canonicalRollupCreator": {
+        "address": "0xB90e53fd945Cd28Ec4728cBfB566981dD571eB8b",
+        "chainId": 42161,
+        "verified": true,
+        "codeHash": "0x05cb2452c9e373961d3ad55b76dc26107aaefef4d581b3e9dbc68d5785323e76",
+        "runtimeBytes": 23544,
+        "source": "https://docs.arbitrum.io/launch-arbitrum-chain/deploy/canonical-factory-contracts",
+        "abi": "Verified createRollup accepts custom nativeToken, feeTokenPricer, stakeToken, baseStake, validators, batchPosters, validatorAfkBlocks and miniStakeValues. Exact template version and production compatibility must be established before selecting this factory; do not assume the canonical factory contains customized BoLD payout code.",
+        "templates": {
+          "rollupAdminLogic": "0x8da371823a4937e5f371b7b53876ee34d5d5e520",
+          "rollupUserLogic": "0x56411606380fd9ef28db1aac3897bd4a24f26606",
+          "bridgeCreator": "0x4f681ebb93dc2a820685ea74d881e2a4d044681e"
+        }
+      },
+      "gasQuote": {
+        "observedAt": "2026-11-29T00:18:45.624Z",
+        "gasPriceWei": "20002000",
+        "gasPriceGwei": "0.020002",
+        "referenceTestnetRollupGas": "7577375",
+        "referenceAtCurrentQuoteWei": "151562654750000",
+        "scope": "Illustrative historical ETH-gas rollup creation baseline, not an actual CYD mainnet estimate; quote excludes separate deployment steps, retryable funding, operating reserves and unpriced child fees.",
+        "scenarios": [
+          {
+            "gas": "10000000",
+            "wei": "200020000000000"
+          },
+          {
+            "gas": "20000000",
+            "wei": "400040000000000"
+          },
+          {
+            "gas": "30000000",
+            "wei": "600060000000000"
+          }
+        ]
+      },
+      "initialConstructorIssuance": "0",
+      "pendingInputs": [
+        "Both operator parent ETH balances are now positive; batch poster 0.0001 ETH and validator 0.00001 ETH as of 2026-11-30T11:24:18Z. CYD operator funding complete. Primary holds 10000 CYD; inbox allowance zero; native credit remains pending after authenticated child RPC startup under runner.",
+        "Receipt-derived node/mainnet-launch-v1.json verified against live receipt; use existing mainnet-startup profile with explicit config v98. Verify actual batch publication, active validator genesis/confirmation and canonical state.",
+        "Deploy wrapped-native and direct yield-bearing bridge using exact accepted artifacts and real receipt-derived addresses; verify bootstrap, then configure 3000 gwei fee floor, and verify bridge configuration and finite handoff; no live WETH deposit.",
+        "wCYDx freezer recipient/request terms, deferred economics and permanent hosting remain separate later work; no invented launch dependencies."
+      ],
+      "notes": "Existing approved one-billion cap, 1-second max block speed, initial minimum 3000 gwei CYD, native fee-free token, permissioned validation and deferred fee economics retained. No invented role addresses, mint amount or spending budget.",
+      "initialMint": {
+        "amount": "100000000",
+        "amountWei": "100000000000000000000000000",
+        "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "recipient": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "note": "Initial issuance to owner by default; separate owner-authorized mint transaction."
+      },
+      "githubProductionSigner": {
+        "address": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "repository": "curveyield3/CurveYield-Chain",
+        "secretName": "NODE_PRODUCTION_SIGNER",
+        "scope": "GitHub-controlled production node signing; intended batch poster and private validator signing where GitHub key is required",
+        "status": "Derived public address verified in runner; use for authorized batch posting and sequencing. Same EOA cannot simultaneously be active validator in one upstream Nitro node.",
+        "verification": {
+          "runId": 46236202858,
+          "jobId": 141262678830,
+          "sourceCommit": "1a5c11a47ff4470e938049fd78d9eba2ed43f452",
+          "workflow": ".github/workflows/nitro-testnet-handoff.yml",
+          "observedAt": "2026-11-29T07:03:14.3727874Z",
+          "derivedAddress": "0x67117D7fe6E8b22C5f13C658a8E3c8AFfeB8B321",
+          "matchesOriginalDesignatedRoles": true,
+          "signed": false,
+          "broadcast": false,
+          "status": "success",
+          "source": "https://github.com/curveyield3/CurveYield-Chain/actions/runs/46236202858/job/141262678830"
+        }
+      },
+      "productionDeployer": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+      "roles": {
+        "deploymentSender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+        "parentGovernanceOwner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "childInitialChainOwner": "0x9f2B20A772246960810045905B7daccf960eE288",
+        "tokenMintAuthority": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "pricerOwner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "initialMintRecipient": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "batchPoster": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "privateValidator": "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45",
+        "sequencerOperator": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "nodeSignerSecret": "NODE_PRODUCTION_SIGNER",
+        "nodeSignerRepository": "curveyield3/CurveYield-Chain",
+        "observer": "read-only, no signer",
+        "exclusiveAuthority": "One active sequencer and exclusive active signing during handover; no governance key in node runtime.",
+        "validatorSignerSecret": "VALIDATOR_SIGNER",
+        "deploymentSignerIndex": 1
+      },
+      "rollupParameters": {
+        "sdkVersion": "0.26.0",
+        "rollupCreatorVersion": "v3.2",
+        "factory": "0xF5962AD061A1aD6F38F340F5b267b3593cC1Cd7B",
+        "parentChainId": 42161,
+        "chainId": 7333,
+        "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "initialChainOwner": "0x9f2B20A772246960810045905B7daccf960eE288",
+        "DataAvailabilityCommittee": false,
+        "initialArbOSVersion": 51,
+        "genesisBlockNum": 0,
+        "stakeToken": "deployed CYD",
+        "nativeToken": "deployed CYD",
+        "feeTokenPricer": "deployed OwnerAdjustableExchangeRatePricer",
+        "baseStake": "50000000000000000000000",
+        "numBigStepLevel": 1,
+        "miniStakeValues": [
+          "10000000000000000000000",
+          "10000000000000000000000",
+          "10000000000000000000000"
+        ],
+        "loserStakeEscrow": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "confirmPeriodBlocks": "50400",
+        "challengeGracePeriodBlocks": "14400",
+        "minimumAssertionPeriod": "75",
+        "validatorAfkBlocks": "0",
+        "sequencerInboxMaxTimeVariation": {
+          "delayBlocks": "28800",
+          "futureBlocks": "300",
+          "delaySeconds": "345600",
+          "futureSeconds": "3600"
+        },
+        "layerZeroBlockEdgeHeight": "67108864",
+        "layerZeroBigStepEdgeHeight": "524288",
+        "layerZeroSmallStepEdgeHeight": "8388608",
+        "anyTrustFastConfirmer": "0x0000000000000000000000000000000000000000",
+        "bufferConfig": {
+          "threshold": "4294967296",
+          "max": "4294967296",
+          "replenishRateInBasis": "500"
+        },
+        "dataCostEstimate": "0",
+        "genesisAssertionState": {
+          "globalState": {
+            "bytes32Vals": [
+              "0x0000000000000000000000000000000000000000000000000000000000000000",
+              "0x0000000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "u64Vals": [
+              "0",
+              "0"
+            ]
+          },
+          "machineStatus": 1,
+          "endHistoryRoot": "0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "genesisInboxCount": "0",
+        "wasmModuleRoot": "0xc2c02df561d4afaf9a1d6785f70098ec3874765c638e3cb6dbe8d3c83333e14c",
+        "batchPosters": [
+          "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321"
+        ],
+        "validators": [
+          "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45"
+        ],
+        "maxDataSize": "104857",
+        "source": "https://github.com/OffchainLabs/arbitrum-chain-sdk/tree/v0.26.0/src",
+        "defaultsPolicy": "Pinned production SDK defaults; 10,000 CYD per challenge level, required array length numBigStepLevel+2. Owner escrow follows SDK default."
+      },
+      "pinnedFactory": {
+        "address": "0xF5962AD061A1aD6F38F340F5b267b3593cC1Cd7B",
+        "chainId": 42161,
+        "source": "https://github.com/OffchainLabs/arbitrum-chain-sdk/blob/v0.26.0/src/contracts/RollupCreator/v3.2.ts",
+        "runtimeBytes": 23538,
+        "observedAt": "2026-11-29T06:22:20.961Z",
+        "templates": {
+          "rollupAdminLogic": "0xab7a44ce7e66963d2116dce74ab63eef88266c82",
+          "rollupUserLogic": "0xedc23dfc7d1e57ec07ea5ff7419634dbae08ed2c",
+          "bridgeCreator": "0xb3ef3ef9015ff876e4ceba6670b00c09635c7e69",
+          "osp": "0x5087a6fd526efd5c6770d94d0c325de0e2a2c44d",
+          "challengeManagerTemplate": "0xcaaa9332f940362aeaaadd1b0a59c229c4fd8f79",
+          "upgradeExecutorLogic": "0x9149df379237a935cf0658fe54d2325109493cbb",
+          "validatorWalletCreator": "0xb7fe37712e46f28c8f22ec4baa33a09fb8b52bd0",
+          "l2FactoriesDeployer": "0xd5ac692ad897742efe44d54fda338b244fc7cfb6"
+        },
+        "factoryOwner": "0x525bcab00d572a314eda387751f0d3ee0d071005",
+        "status": "Canonical SDK v0.26.0 factory exact runtime match to published Nitro contracts v3.2.0; live pointers and data-size checks preserved; other raw template differences recorded without asserting semantic equivalence.",
+        "codeHash": "0x9cf3bab737ee22ae60bda61c533fbe23b8c1545a6c9ac29cdad2a44239a488ce",
+        "verifiedAt": "2026-11-29T06:59:14Z",
+        "templateVerification": {
+          "bridgeCreator": {
+            "verified": true,
+            "codeHash": "0x8a171f92d4c1b42b1c6d53bef39affc9723dfd76aaf05921ece47232ecee2dc7"
+          },
+          "rollupAdminLogic": {
+            "verified": true,
+            "codeHash": "0x5f74b704ed7357a502295a6f6a12aba8adbb09edf0b94ba2245947cf7a1c5a1a"
+          },
+          "rollupUserLogic": {
+            "verified": true,
+            "codeHash": "0x653103eaa2b632968419a8abdb8cc644bc4f9d3fa0b4ba3c6af6e071fc576db7"
+          },
+          "maxDataSizeChecks": {
+            "eth": [
+              "0xda2e941cc4c7d8166ec207cb7f7b09ba4f94406c",
+              "0xf6995bdc439b27deea5d5d08e95e92451a7d36f5",
+              "0x2c358843740db38a40f96fd627d4da1dd859e554"
+            ],
+            "erc20": [
+              "0xb8594c833f519126b614979867216eb4bae82b6d",
+              "0xc7feb25d44d87f753c4eccb974426aea8c817f72",
+              "0x02e5bfcf09cc317eddcaca72a1b1265a57197db5"
+            ],
+            "allSix": "104857"
+          }
+        },
+        "comparisonScript": "bridge/verify-factory-v1.py",
+        "comparison": {
+          "runId": 46238341085,
+          "jobId": 141269293013,
+          "sourceCommit": "f9f825d9f28949fb322f0ed6429f7a9a1f3cbb16",
+          "artifactId": 15299969765,
+          "artifactSha256": "4ad2bdcd8db2ae5d1335daa496b2cb49bb020e46dd4f5908f0a95afd78a0448d",
+          "completedAt": "2026-11-29T07:32:55Z",
+          "conclusion": "success",
+          "creationPlanIds": [
+            "cyd",
+            "pricer",
+            "wrapped-native",
+            "child-fee"
+          ],
+          "exactMatches": 5,
+          "mismatches": 15,
+          "unavailable": 1,
+          "comparisonResults": [
+            {
+              "role": "factory",
+              "address": "0xF5962AD061A1aD6F38F340F5b267b3593cC1Cd7B",
+              "contract": "RollupCreator",
+              "liveBytes": 23538,
+              "liveHash": "0x9cf3bab737ee22ae60bda61c533fbe23b8c1545a6c9ac29cdad2a44239a488ce",
+              "packageArtifact": "package/build/contracts/src/rollup/RollupCreator.sol/RollupCreator.json",
+              "packageBytes": 23538,
+              "packageHash": "0x9cf3bab737ee22ae60bda61c533fbe23b8c1545a6c9ac29cdad2a44239a488ce",
+              "exactMatch": true,
+              "differentByteCount": 0
+            },
+            {
+              "role": "rollupAdminLogic",
+              "address": "0xab7a44ce7e66963d2116dce74ab63eef88266c82",
+              "contract": "RollupAdminLogic",
+              "liveBytes": 22343,
+              "liveHash": "0x5f74b704ed7357a502295a6f6a12aba8adbb09edf0b94ba2245947cf7a1c5a1a",
+              "packageArtifact": "package/build/contracts/src/rollup/RollupAdminLogic.sol/RollupAdminLogic.json",
+              "packageBytes": 22343,
+              "packageHash": "0xc4b3697ac6c0b2acb1e350c88e27f639ff52656d67fd01847e6139bc55d29802",
+              "exactMatch": false,
+              "differentByteCount": 223
+            },
+            {
+              "role": "rollupUserLogic",
+              "address": "0xedc23dfc7d1e57ec07ea5ff7419634dbae08ed2c",
+              "contract": "RollupUserLogic",
+              "liveBytes": 17164,
+              "liveHash": "0x653103eaa2b632968419a8abdb8cc644bc4f9d3fa0b4ba3c6af6e071fc576db7",
+              "packageArtifact": "package/build/contracts/src/rollup/RollupUserLogic.sol/RollupUserLogic.json",
+              "packageBytes": 17164,
+              "packageHash": "0xa1e317f151ff92564ab53b7741c46fe500c9afbcf06c9b1ad6b53b0543d13bc3",
+              "exactMatch": false,
+              "differentByteCount": 64
+            },
+            {
+              "role": "bridgeCreator",
+              "address": "0xb3ef3ef9015ff876e4ceba6670b00c09635c7e69",
+              "contract": "BridgeCreator",
+              "liveBytes": 6306,
+              "liveHash": "0x8a171f92d4c1b42b1c6d53bef39affc9723dfd76aaf05921ece47232ecee2dc7",
+              "packageArtifact": "package/build/contracts/src/rollup/BridgeCreator.sol/BridgeCreator.json",
+              "packageBytes": 6306,
+              "packageHash": "0x8a171f92d4c1b42b1c6d53bef39affc9723dfd76aaf05921ece47232ecee2dc7",
+              "exactMatch": true,
+              "differentByteCount": 0
+            },
+            {
+              "role": "osp",
+              "address": "0x5087a6fd526efd5c6770d94d0c325de0e2a2c44d",
+              "contract": "OneStepProofEntry",
+              "liveBytes": 13402,
+              "liveHash": "0x4b8e496b9d6fc8051da1b7aefe84a2814b3ff200ba065a2ebc863625f5e51e39",
+              "packageArtifact": "package/build/contracts/src/osp/OneStepProofEntry.sol/OneStepProofEntry.json",
+              "packageBytes": 13402,
+              "packageHash": "0x4b8e496b9d6fc8051da1b7aefe84a2814b3ff200ba065a2ebc863625f5e51e39",
+              "exactMatch": true,
+              "differentByteCount": 0
+            },
+            {
+              "role": "challengeManagerTemplate",
+              "address": "0xcaaa9332f940362aeaaadd1b0a59c229c4fd8f79",
+              "contract": "EdgeChallengeManager",
+              "liveBytes": 23502,
+              "liveHash": "0xe33b0fd87df4a1bde1f779f9ddcd237b9d14b97842df8d314299865386a80f26",
+              "packageArtifact": "package/build/contracts/src/challengeV2/EdgeChallengeManager.sol/EdgeChallengeManager.json",
+              "packageBytes": 23502,
+              "packageHash": "0xe33b0fd87df4a1bde1f779f9ddcd237b9d14b97842df8d314299865386a80f26",
+              "exactMatch": true,
+              "differentByteCount": 0
+            },
+            {
+              "role": "upgradeExecutorLogic",
+              "address": "0x9149df379237a935cf0658fe54d2325109493cbb",
+              "contract": "UpgradeExecutor",
+              "liveBytes": 6204,
+              "liveHash": "0x0d88feac198ef1b50b99fddf06aa9f6b1050bfe7211d6f04173de9b6d8953bcb",
+              "exactMatch": null,
+              "reason": "Published package artifact missing or ambiguous",
+              "candidates": []
+            },
+            {
+              "role": "validatorWalletCreator",
+              "address": "0xb7fe37712e46f28c8f22ec4baa33a09fb8b52bd0",
+              "contract": "ValidatorWalletCreator",
+              "liveBytes": 6756,
+              "liveHash": "0x8cc3b668a92ac888a6ccc5d5398d01ed65ab40fd326cccb1ee96563768ad563b",
+              "packageArtifact": "package/build/contracts/src/rollup/ValidatorWalletCreator.sol/ValidatorWalletCreator.json",
+              "packageBytes": 6756,
+              "packageHash": "0x4887dd7729742bfdb66254c364602055c6de42385bcc10426ec581d63ba160b1",
+              "exactMatch": false,
+              "differentByteCount": 38
+            },
+            {
+              "role": "l2FactoriesDeployer",
+              "address": "0xd5ac692ad897742efe44d54fda338b244fc7cfb6",
+              "contract": "DeployHelper",
+              "liveBytes": 6414,
+              "liveHash": "0xdfaf75d8f985bf16db07154689c9817e31718c470566c21831e76fcddf784bc2",
+              "packageArtifact": "package/build/contracts/src/rollup/DeployHelper.sol/DeployHelper.json",
+              "packageBytes": 6414,
+              "packageHash": "0xdfaf75d8f985bf16db07154689c9817e31718c470566c21831e76fcddf784bc2",
+              "exactMatch": true,
+              "differentByteCount": 0
+            },
+            {
+              "role": "ethBasedTemplates:0",
+              "address": "0xc678f7b95a7d1f77c6024c0086301d21402854b1",
+              "contract": "Bridge",
+              "liveBytes": 6725,
+              "liveHash": "0x60442aebf9a42be2caac83c13fa68befbb418993c3aa89e67295c4049a10d547",
+              "packageArtifact": "package/build/contracts/src/bridge/Bridge.sol/Bridge.json",
+              "packageBytes": 6725,
+              "packageHash": "0x47adb6dc7e936ed63523dee80c9a275df868fdb12d578988b455d3b40f73538f",
+              "exactMatch": false,
+              "differentByteCount": 19
+            },
+            {
+              "role": "ethBasedTemplates:1",
+              "address": "0xda2e941cc4c7d8166ec207cb7f7b09ba4f94406c",
+              "contract": "SequencerInbox",
+              "liveBytes": 21892,
+              "liveHash": "0x2fd4762efbc378daf18df1c86c868dfe00da8c8ff26e44cc8d3bc22e8cfb0c42",
+              "packageArtifact": "package/build/contracts/src/bridge/SequencerInbox.sol/SequencerInbox.json",
+              "packageBytes": 21892,
+              "packageHash": "0xb0bb92e8d9856f67c780b2d90300072061a9d765a26702ce7184147d056d58b9",
+              "exactMatch": false,
+              "differentByteCount": 60
+            },
+            {
+              "role": "ethBasedTemplates:2",
+              "address": "0xf6995bdc439b27deea5d5d08e95e92451a7d36f5",
+              "contract": "SequencerInbox",
+              "liveBytes": 21892,
+              "liveHash": "0xf1e7e46475d32a0266fed0dcf6e954e772301dc4658b961f242215da3058dd36",
+              "packageArtifact": "package/build/contracts/src/bridge/SequencerInbox.sol/SequencerInbox.json",
+              "packageBytes": 21892,
+              "packageHash": "0xb0bb92e8d9856f67c780b2d90300072061a9d765a26702ce7184147d056d58b9",
+              "exactMatch": false,
+              "differentByteCount": 70
+            },
+            {
+              "role": "ethBasedTemplates:3",
+              "address": "0x2c358843740db38a40f96fd627d4da1dd859e554",
+              "contract": "Inbox",
+              "liveBytes": 11006,
+              "liveHash": "0xf99ce0034cd6222017fd97c044a317bd1869a04f965ff85a62f2a3f530997ec8",
+              "packageArtifact": "package/build/contracts/src/bridge/Inbox.sol/Inbox.json",
+              "packageBytes": 11006,
+              "packageHash": "0x9f3c40c15ca06536bd9256a5c1dd7b0dc2ce64b216ede8ed88c320fdecb69cd9",
+              "exactMatch": false,
+              "differentByteCount": 65
+            },
+            {
+              "role": "ethBasedTemplates:4",
+              "address": "0x796fee4adced1cb47a3e3d1b6925472f8fc8f1f9",
+              "contract": "RollupEventInbox",
+              "liveBytes": 2665,
+              "liveHash": "0x762652d1e83b19f7713f306b8b616d5b357fe969353f3c5eab8b2960726b198a",
+              "packageArtifact": "package/build/contracts/src/rollup/RollupEventInbox.sol/RollupEventInbox.json",
+              "packageBytes": 2665,
+              "packageHash": "0xf0cf475a7dc839273b689e2fcaa495176a16f370699915efa1f9e7eb0c1248d0",
+              "exactMatch": false,
+              "differentByteCount": 20
+            },
+            {
+              "role": "ethBasedTemplates:5",
+              "address": "0x396765aebe540575ef927f769b0d7b89594f931c",
+              "contract": "Outbox",
+              "liveBytes": 6702,
+              "liveHash": "0x6e44db0c9e8edf8f8dfd0e622ad4e106b0c6df56180cb2911d941d631a1335dd",
+              "packageArtifact": "package/build/contracts/src/bridge/Outbox.sol/Outbox.json",
+              "packageBytes": 6702,
+              "packageHash": "0xf50dc2024d09573dcecfc9f25e270b74270bd04db39c9fa635218dd2ea71c4c5",
+              "exactMatch": false,
+              "differentByteCount": 40
+            },
+            {
+              "role": "erc20BasedTemplates:0",
+              "address": "0x0124687d1f2869b0c2335b98ddc7fcf59da2cea1",
+              "contract": "ERC20Bridge",
+              "liveBytes": 8748,
+              "liveHash": "0x863b660da978d59787d8368fa822d4c42446f2a3e9dff60d97c4d52a0b0ff4c5",
+              "packageArtifact": "package/build/contracts/src/bridge/ERC20Bridge.sol/ERC20Bridge.json",
+              "packageBytes": 8748,
+              "packageHash": "0xc974062b445a95c9d48034bef62aa0f82c11349ab8f875923640df5f47afebb8",
+              "exactMatch": false,
+              "differentByteCount": 20
+            },
+            {
+              "role": "erc20BasedTemplates:1",
+              "address": "0xb8594c833f519126b614979867216eb4bae82b6d",
+              "contract": "SequencerInbox",
+              "liveBytes": 21892,
+              "liveHash": "0xc0e3661a7a47e35e779b3ee151633b2ef54b3db06a181771e96fc5a7cde9de28",
+              "packageArtifact": "package/build/contracts/src/bridge/SequencerInbox.sol/SequencerInbox.json",
+              "packageBytes": 21892,
+              "packageHash": "0xb0bb92e8d9856f67c780b2d90300072061a9d765a26702ce7184147d056d58b9",
+              "exactMatch": false,
+              "differentByteCount": 66
+            },
+            {
+              "role": "erc20BasedTemplates:2",
+              "address": "0xc7feb25d44d87f753c4eccb974426aea8c817f72",
+              "contract": "SequencerInbox",
+              "liveBytes": 21892,
+              "liveHash": "0xf4b1042ff0c2c13eef994d22a949f36f6098b0e39c35cb42dc6d61e5a9420309",
+              "packageArtifact": "package/build/contracts/src/bridge/SequencerInbox.sol/SequencerInbox.json",
+              "packageBytes": 21892,
+              "packageHash": "0xb0bb92e8d9856f67c780b2d90300072061a9d765a26702ce7184147d056d58b9",
+              "exactMatch": false,
+              "differentByteCount": 76
+            },
+            {
+              "role": "erc20BasedTemplates:3",
+              "address": "0x02e5bfcf09cc317eddcaca72a1b1265a57197db5",
+              "contract": "ERC20Inbox",
+              "liveBytes": 10483,
+              "liveHash": "0x8d93d8565ce8f1a40a17a5a955973faf4fc616f38e88382386016f81a360d61f",
+              "packageArtifact": "package/build/contracts/src/bridge/ERC20Inbox.sol/ERC20Inbox.json",
+              "packageBytes": 10483,
+              "packageHash": "0x1959816417e908ce1083ba1ed7717bc687b65019549988cac327596301a6936a",
+              "exactMatch": false,
+              "differentByteCount": 39
+            },
+            {
+              "role": "erc20BasedTemplates:4",
+              "address": "0x2706682dd3bd709b055e0266d98ba380fe22b807",
+              "contract": "ERC20RollupEventInbox",
+              "liveBytes": 3160,
+              "liveHash": "0x91312ef99a07b833af6f209d82a99745f18d4030a21326cdce2496bb71d8f7db",
+              "packageArtifact": "package/build/contracts/src/rollup/ERC20RollupEventInbox.sol/ERC20RollupEventInbox.json",
+              "packageBytes": 3160,
+              "packageHash": "0x8f75df8978d50823198bcfc3c4f9313285abefc218ab95cd02712f1af1e8e09b",
+              "exactMatch": false,
+              "differentByteCount": 20
+            },
+            {
+              "role": "erc20BasedTemplates:5",
+              "address": "0x5128805c5331a3d445b72545d2461b2c3b05218c",
+              "contract": "ERC20Outbox",
+              "liveBytes": 7084,
+              "liveHash": "0x456cfc925dcb1e117f3518854b367eaf91f9bc6411eda6c027961b1af2224257",
+              "packageArtifact": "package/build/contracts/src/bridge/ERC20Outbox.sol/ERC20Outbox.json",
+              "packageBytes": 7084,
+              "packageHash": "0x2337bf7600e7b5b6774861e767c0f0c41c26e55e81a13e39757fbbdd01611585",
+              "exactMatch": false,
+              "differentByteCount": 40
+            }
+          ],
+          "scope": "Read-only original artifact retrieval, checksum verification and reference-rate unsigned plan; raw template runtime comparison. RollupCreator, BridgeCreator, OneStepProofEntry, EdgeChallengeManager and DeployHelper exact matches. Other raw differences not normalized for constructor immutables; UpgradeExecutor artifact absent from selected package. No evidence of a functional incompatibility established by this comparison; do not infer semantic equality or a failure from raw mismatches alone.",
+          "source": "https://github.com/curveyield3/CurveYield-Chain/actions/runs/46238341085"
+        }
+      },
+      "measuredDeploymentGas": {
+        "runId": 46224226348,
+        "artifactId": 15295610572,
+        "parentGas": 71254245,
+        "scope": "Disposable parent receipts through successful parent bridge creation; child redemption failed. Excludes remaining configuration and operating reserve; not exact live mainnet quote.",
+        "gasPriceWei": "20030000",
+        "quotedAt": "2026-11-29T06:22:38.360Z",
+        "costWei": "1427222527350000",
+        "deployerBalanceWei": "36490497386861",
+        "shortfallWei": "1390732029963139",
+        "nodeSignerBalanceWei": "0",
+        "balancesObservedAt": "2026-11-29T06:22:38Z"
+      },
+      "currentFunding": {
+        "deployerBalanceWei": "36490497386861",
+        "nodeBalanceWei": "0",
+        "gasPriceWei": "20030000",
+        "measuredParentGas": "71254245",
+        "measuredCostWei": "1427222527350000",
+        "measuredShortfallWei": "1390732029963139",
+        "observedAt": "2026-11-29T06:58:00Z",
+        "scope": "Historical balance and full-factory cost observations retained; superseded by current primary signer and measured integrated rollout reference. Additional live data posting, Safe administration and operating funds excluded.",
+        "historicalBalanceAddress": "0x9f2B20A772246960810045905B7daccf960eE288",
+        "activeDeployerBalanceWei": "482837112590000",
+        "activeDeployerAddress": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+        "revisedParentGasReference": "29935848",
+        "revisedParentExecutionCostReferenceWei": "599076190176000",
+        "revisedParentReferenceScope": "Fresh disposable local Nitro parent and child; mainnet-style CYD initial mint, exchange rate, separate validator address and stake amounts, rollup creation, native credit, direct standard/custom YBB deployment, wCYD, fee floor and positive WETH deposit. Parent ledger excludes operator background and post-deployment smoke; child ledger includes system transactions and local parent data gas. No live Arbitrum One core rollout, active validator confirmation, withdrawal finalization, exact production role split, deferred vault/strategy economics or mainnet broadcast. Prior run 46264225366 establishes direct bridge parent gas on live-state Arbitrum One fork. Live Ethereum data posting charges and additional owner/signer operations, operating reserves excluded from parent execution quote.",
+        "revisedParentQuoteWei": "20012000",
+        "revisedParentQuoteObservedAt": "2026-11-29T14:48:08.499Z",
+        "activeDeployerBalanceObservedAt": "2026-11-30T11:14:24Z",
+        "deploymentFeePolicy": {
+          "status": "Native EIP-1559 transaction fee cap; no custom fee review or reservation.",
+          "chainId": 42161,
+          "signerIndex": 1,
+          "referenceGasPriceWei": "20012000",
+          "referenceGas": "29935848",
+          "referenceExecutionCostWei": "599076190176000",
+          "maximumFundingBufferWei": "0",
+          "scope": "Cumulative Arbitrum One ETH transaction fees and value sent by primary deployment signer 1 for the listed core and direct bridge operations. Safe execution and operating signer expenses separately estimated and funded. No automatic funding or spending of unrelated balances.",
+          "beforeBroadcast": "Set native EIP-1559 type 2, maxFeePerGasWei 22047145 and maxPriorityFeePerGasWei 0 on each Arbitrum One deployment transaction. Use normal transaction preparation, preserve its fee fields and required approvals. Keep cumulative primary spend within 0.00066 ETH using actual receipts and wallet balance.",
+          "onFeeIncrease": "Native transaction maxFeePerGas enforces the cap. Do not raise it or automatically top up.",
+          "transactionFeeFields": "For parent launch transactions use type 2, maxFeePerGasWei 22047145, maxPriorityFeePerGasWei 0. In standard ethers/RPC transaction parameters use maxFeePerGas and maxPriorityFeePerGas. For Safe execution these are outer EVM transaction fields, not Safe refund parameters. Child CYD fees remain separate.",
+          "approval": "User directed hard spending limit based on held primary signer ETH. Active maximum 660000000000000 wei, never greater than verified available balance or owner-stated ceiling. This is a cap, not authorization to broadcast. Separate Safe and child CYD fees are not paid from this ETH balance.",
+          "ownerStatedCeilingWei": "6600000000000000",
+          "verifiedAvailableDeploymentFundsWei": "660000000000000",
+          "activeCeilingWei": "660000000000000",
+          "observedAt": "2026-11-29T17:17:15.325Z",
+          "primarySequenceIds": [
+            "cyd",
+            "pricer",
+            "pricer-ownership-transfer",
+            "factory-approval",
+            "createRollup",
+            "child-deposit-approval",
+            "child-deposit",
+            "bridge:routerLogic",
+            "bridge:standardLogic",
+            "bridge:customLogic",
+            "bridge:vaultFactoryLogic",
+            "bridge:vaultLogic",
+            "bridge:router",
+            "bridge:standard",
+            "bridge:custom",
+            "bridge:vaultFactory",
+            "bridge:lockRouterLogic"
+          ],
+          "referenceMaximumFeePerGasWei": "22047145",
+          "referenceMaximumFeeScope": "Fixed parent launch transaction fee cap; derived from approved primary funding divided by accepted integrated rollout gas, rounded down.",
+          "balanceRefreshStatus": "live verified",
+          "fixedMaxFeePerGasWei": "22047145"
+        },
+        "operatorBalances": {
+          "batchPosterWei": "100000000000000",
+          "validatorWei": "10000000000000",
+          "safeWei": "0",
+          "observedAt": "2026-11-30T11:24:18Z",
+          "scope": "Native ETH balances; no assumed Safe executor sponsorship",
+          "safeOwnerWei": "336414354220056",
+          "safeOwnerObservedAt": "2026-11-29T14:57:03.855Z",
+          "safeExecutionNote": "Safe itself has zero native ETH; actual owner EOA has ETH, and Safe executor must be independently quoted and authorized. Safe native balance is not a requirement if its owner pays external transaction costs.",
+          "validatorAddress": "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45",
+          "validatorObservedAt": "2026-11-30T08:41:57.669Z"
+        },
+        "primaryBalanceVerification": [
+          {
+            "observedAt": "2026-11-29T14:46:44.591Z",
+            "nativeWei": "660000000000000",
+            "method": "get_blockchain_balance"
+          },
+          {
+            "observedAt": "2026-11-29T14:48:06.292Z",
+            "nativeWei": "660000000000000",
+            "method": "get_blockchain_balance"
+          },
+          {
+            "observedAt": "2026-11-29T14:54:53.697Z",
+            "nativeWei": "660000000000000",
+            "method": "eth_getBalance"
+          },
+          {
+            "observedAt": "2026-11-30T08:37:51.152Z",
+            "nativeWei": "660000000000000",
+            "method": "get_blockchain_balance"
+          },
+          {
+            "observedAt": "2026-11-30T11:14:24Z",
+            "nativeWei": "482837112590000",
+            "method": "eth_getBalance after successful createRollup"
+          }
+        ],
+        "arbGasInfoObservation": {
+          "observedAt": "2026-11-29T14:56:27.931Z",
+          "getPricesInWei": [
+            "5475742720",
+            "39112448",
+            "402560000000",
+            "20000000",
+            "128000",
+            "20128000"
+          ],
+          "l1BaseFeeEstimateWei": "2444528",
+          "scope": "Live informational fee components only; not an exact transaction or complete-sequence quote."
+        }
+      },
+      "unsignedDeploymentPlan": {
+        "status": "Unsigned; native type-2 fee fields on parent transactions.",
+        "chainId": 42161,
+        "artifactPackage": "CurveYield_Chain_Contract_Package_v2.zip",
+        "artifactSha256": "27a7443584f04c31ef033d4dc168913c9da2421f5adb356e8f303cdb9b0d4fd7",
+        "sourceReferences": [
+          "https://github.com/OffchainLabs/arbitrum-chain-sdk/blob/v0.26.0/src/contracts/RollupCreator/v3.2.ts",
+          "https://github.com/OffchainLabs/arbitrum-chain-sdk/blob/v0.26.0/src/createRollupPrepareDeploymentParamsConfigDefaults.ts",
+          "https://github.com/OffchainLabs/arbitrum-chain-sdk/blob/v0.26.0/src/prepareChainConfig.ts",
+          "https://github.com/OffchainLabs/arbitrum-chain-sdk/blob/v0.26.0/src/wasmModuleRoot.ts",
+          "https://github.com/OffchainLabs/nitro-contracts/blob/v3.2.0/src/rollup/RollupCreator.sol"
+        ],
+        "steps": [
+          {
+            "id": "cyd",
+            "chainId": 42161,
+            "artifact": "CurveYield.sol:CurveYield",
+            "constructorArgs": [
+              "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49"
+            ],
+            "sender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+            "verify": "owner, symbol, decimals, cap, totalSupply=0"
+          },
+          {
+            "id": "mint",
+            "chainId": 42161,
+            "toRef": "cyd.address",
+            "signature": "mint(address,uint256)",
+            "args": [
+              "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+              "100000000000000000000000000"
+            ],
+            "sender": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+            "verify": "totalSupply and recipient balance"
+          },
+          {
+            "id": "pricer",
+            "chainId": 42161,
+            "artifact": "OwnerAdjustableExchangeRatePricer.sol:OwnerAdjustableExchangeRatePricer",
+            "constructorArgs": [
+              {
+                "ref": "activationRateWei",
+                "indicative": "164632000000000000000000"
+              }
+            ],
+            "sender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+            "verify": "initial owner equals signer 1; transferOwnership to permanent pricer owner before rollup"
+          },
+          {
+            "id": "createRollup",
+            "chainId": 42161,
+            "to": "0xF5962AD061A1aD6F38F340F5b267b3593cC1Cd7B",
+            "method": "createRollup",
+            "config": {
+              "confirmPeriodBlocks": "50400",
+              "stakeToken": {
+                "ref": "cyd.address"
+              },
+              "baseStake": "50000000000000000000000",
+              "wasmModuleRoot": "0xc2c02df561d4afaf9a1d6785f70098ec3874765c638e3cb6dbe8d3c83333e14c",
+              "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+              "loserStakeEscrow": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+              "chainId": "7333",
+              "chainConfig": {
+                "homesteadBlock": 0,
+                "daoForkBlock": null,
+                "daoForkSupport": true,
+                "eip150Block": 0,
+                "eip150Hash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                "eip155Block": 0,
+                "eip158Block": 0,
+                "byzantiumBlock": 0,
+                "constantinopleBlock": 0,
+                "petersburgBlock": 0,
+                "istanbulBlock": 0,
+                "muirGlacierBlock": 0,
+                "berlinBlock": 0,
+                "londonBlock": 0,
+                "clique": {
+                  "period": 0,
+                  "epoch": 0
+                },
+                "arbitrum": {
+                  "EnableArbOS": true,
+                  "AllowDebugPrecompiles": false,
+                  "DataAvailabilityCommittee": false,
+                  "InitialArbOSVersion": 51,
+                  "GenesisBlockNum": 0,
+                  "MaxCodeSize": 24576,
+                  "MaxInitCodeSize": 49152,
+                  "InitialChainOwner": "0x9f2B20A772246960810045905B7daccf960eE288"
+                },
+                "chainId": 7333
+              },
+              "minimumAssertionPeriod": "75",
+              "validatorAfkBlocks": "0",
+              "miniStakeValues": [
+                "10000000000000000000000",
+                "10000000000000000000000",
+                "10000000000000000000000"
+              ],
+              "sequencerInboxMaxTimeVariation": {
+                "delayBlocks": "28800",
+                "futureBlocks": "300",
+                "delaySeconds": "345600",
+                "futureSeconds": "3600"
+              },
+              "layerZeroBlockEdgeHeight": "67108864",
+              "layerZeroBigStepEdgeHeight": "524288",
+              "layerZeroSmallStepEdgeHeight": "8388608",
+              "genesisAssertionState": {
+                "globalState": {
+                  "bytes32Vals": [
+                    "0x0000000000000000000000000000000000000000000000000000000000000000",
+                    "0x0000000000000000000000000000000000000000000000000000000000000000"
+                  ],
+                  "u64Vals": [
+                    "0",
+                    "0"
+                  ]
+                },
+                "machineStatus": 1,
+                "endHistoryRoot": "0x0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "genesisInboxCount": "0",
+              "anyTrustFastConfirmer": "0x0000000000000000000000000000000000000000",
+              "numBigStepLevel": 1,
+              "challengeGracePeriodBlocks": "14400",
+              "bufferConfig": {
+                "threshold": "4294967296",
+                "max": "4294967296",
+                "replenishRateInBasis": "500"
+              },
+              "dataCostEstimate": "0"
+            },
+            "outer": {
+              "validators": [
+                "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45"
+              ],
+              "maxDataSize": "104857",
+              "nativeToken": {
+                "ref": "cyd.address"
+              },
+              "deployFactoriesToL2": true,
+              "maxFeePerGasForRetryables": "100000000",
+              "batchPosters": [
+                "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321"
+              ],
+              "batchPosterManager": "0x0000000000000000000000000000000000000000",
+              "feeTokenPricer": {
+                "ref": "pricer.address"
+              },
+              "customOsp": "0x0000000000000000000000000000000000000000"
+            },
+            "note": "Parent governance is the designated Arbitrum One Safe; child initial chain owner remains separately configured. Safe approves owner-only mint and actual CYD funding. Signer 1 deploys, transfers pricer ownership to Safe, approves factory and creates rollup.",
+            "sender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd"
+          },
+          {
+            "id": "runtime",
+            "chainId": 7333,
+            "dependsOn": [
+              "createRollup"
+            ],
+            "note": "Use receipt-derived chain info and mainnet-startup profile. Existing VALIDATOR_SIGNER and NODE_PRODUCTION_SIGNER verified distinct; actual authorization and funding pending."
+          },
+          {
+            "id": "child-fee",
+            "chainId": 7333,
+            "dependsOn": [
+              "runtime",
+              "factory-and-bridge-bootstrap-verified"
+            ],
+            "note": "Owner sets 3000 gwei execution minimum using native ArbOS interface; verify actual readbacks and retryable fee constraints. Do not activate deferred fee routing.",
+            "sender": "0x9f2B20A772246960810045905B7daccf960eE288"
+          },
+          {
+            "id": "wrapped-native",
+            "chainId": 7333,
+            "artifact": "WETH9.sol:WETH9",
+            "dependsOn": [
+              "runtime"
+            ],
+            "note": "Deploy exact compiled wrapper artifact and verify metadata and native wrap/unwrap.",
+            "sender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd"
+          },
+          {
+            "id": "yield-bridge",
+            "dependsOn": [
+              "runtime"
+            ],
+            "note": "Use direct deployment script v6 for unsigned production plan, with native EIP-1559 parent fee fields. Accepted v5 bridge payloads and qualification unchanged; actual receipt-derived inputs required. Finish wrapper and bridge before fee floor."
+          },
+          {
+            "id": "vault",
+            "chainId": 7333,
+            "artifact": "CurveYieldXToken.sol:CurveYieldXToken",
+            "note": "Constructor requires nonzero feeRecipient and request terms. Approved local freezer recipient is deferred, no temporary recipient authorized; do not deploy with zero or invent a recipient. This is a dependency of vault deployment, not a new core rollup launch gate."
+          }
+        ],
+        "generator": "bridge/prepare-mainnet-v13.py",
+        "verification": {
+          "runId": 46238341085,
+          "artifactId": 15299969765,
+          "artifactSha256": "4ad2bdcd8db2ae5d1335daa496b2cb49bb020e46dd4f5908f0a95afd78a0448d",
+          "creationPlanIds": [
+            "cyd",
+            "pricer",
+            "wrapped-native",
+            "child-fee"
+          ],
+          "sourceCommit": "f9f825d9f28949fb322f0ed6429f7a9a1f3cbb16"
+        },
+        "roleSplit": {
+          "deploymentSender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+          "hubSignerIndex": 1,
+          "permanentOwner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+          "additionalSteps": [
+            {
+              "id": "pricer-ownership-transfer",
+              "sender": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+              "signature": "transferOwnership(address)",
+              "args": [
+                "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49"
+              ],
+              "toRef": "pricer.address"
+            },
+            {
+              "id": "factory-cyd-funding",
+              "sender": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+              "signature": "transfer(address,uint256)",
+              "args": [
+                "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+                {
+                  "ref": "actualBootstrapFundingShortfallWei"
+                }
+              ],
+              "toRef": "cyd.address"
+            }
+          ]
+        },
+        "feePolicy": {
+          "status": "Native EIP-1559 transaction fee cap; no custom fee review or reservation.",
+          "chainId": 42161,
+          "signerIndex": 1,
+          "referenceGasPriceWei": "20012000",
+          "referenceGas": "29935848",
+          "referenceExecutionCostWei": "599076190176000",
+          "maximumFundingBufferWei": "0",
+          "scope": "Cumulative Arbitrum One ETH transaction fees and value sent by primary deployment signer 1 for the listed core and direct bridge operations. Safe execution and operating signer expenses separately estimated and funded. No automatic funding or spending of unrelated balances.",
+          "beforeBroadcast": "Set native EIP-1559 type 2, maxFeePerGasWei 22047145 and maxPriorityFeePerGasWei 0 on each Arbitrum One deployment transaction. Use normal transaction preparation, preserve its fee fields and required approvals. Keep cumulative primary spend within 0.00066 ETH using actual receipts and wallet balance.",
+          "onFeeIncrease": "Native transaction maxFeePerGas enforces the cap. Do not raise it or automatically top up.",
+          "transactionFeeFields": "For parent launch transactions use type 2, maxFeePerGasWei 22047145, maxPriorityFeePerGasWei 0. In standard ethers/RPC transaction parameters use maxFeePerGas and maxPriorityFeePerGas. For Safe execution these are outer EVM transaction fields, not Safe refund parameters. Child CYD fees remain separate.",
+          "approval": "User directed hard spending limit based on held primary signer ETH. Active maximum 660000000000000 wei, never greater than verified available balance or owner-stated ceiling. This is a cap, not authorization to broadcast. Separate Safe and child CYD fees are not paid from this ETH balance.",
+          "ownerStatedCeilingWei": "6600000000000000",
+          "verifiedAvailableDeploymentFundsWei": "660000000000000",
+          "activeCeilingWei": "660000000000000",
+          "observedAt": "2026-11-29T17:17:15.325Z",
+          "primarySequenceIds": [
+            "cyd",
+            "pricer",
+            "pricer-ownership-transfer",
+            "factory-approval",
+            "createRollup",
+            "child-deposit-approval",
+            "child-deposit",
+            "bridge:routerLogic",
+            "bridge:standardLogic",
+            "bridge:customLogic",
+            "bridge:vaultFactoryLogic",
+            "bridge:vaultLogic",
+            "bridge:router",
+            "bridge:standard",
+            "bridge:custom",
+            "bridge:vaultFactory",
+            "bridge:lockRouterLogic"
+          ],
+          "referenceMaximumFeePerGasWei": "22047145",
+          "referenceMaximumFeeScope": "Fixed parent launch transaction fee cap; derived from approved primary funding divided by accepted integrated rollout gas, rounded down.",
+          "balanceRefreshStatus": "live verified",
+          "fixedMaxFeePerGasWei": "22047145"
+        },
+        "productionRunner": "bridge/deploy-mainnet-v2.js",
+        "productionRunnerScope": "Receipt-driven unsigned production actions, exact v37 bridge deployment payloads and read-only configuration checks, excluding the live WETH smoke deposit; no direct signing/broadcast. Use existing core generator and bridge planner; explicit actual Safe/Hub approvals, current intent only. Actual mainnet execution pending."
+      },
+      "signerCompatibility": {
+        "status": "Distinct validator credential verified and live validator and batch poster authorization confirmed; operating funding and active validation pending",
+        "source": "https://github.com/OffchainLabs/nitro/blob/v3.12.4/arbnode/node.go#L1343-L1346",
+        "sourceError": "staker and batch poster are using the same address which is not allowed",
+        "scope": "Nitro v3.12.4 getBatchPoster rejects stakerAddr == batchPoster.dataPoster.Sender() when active staker strategy is not Watchtower. Staker address is its DataPoster sender (node.go L1195-1197); using a smart-contract validator wallet does not avoid the same sender check. Separate processes sharing the sender have distinct DataPoster nonce queues and are not a safe workaround.",
+        "preservedBatchPoster": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "priorValidatorCandidate": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "required": "Designate a different authorized EVM validator signing address and securely provision it for active MakeNodes validation. No extra custom validator, election, public admission or validation bypass.",
+        "verification": {
+          "status": "success",
+          "runId": 46289239512,
+          "jobId": 141428797682,
+          "commit": "f2a4bad014d69951551b0b0968fd74cb33ba9796",
+          "validator": "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45",
+          "batchPoster": "0x67117D7fe6E8b22C5f13C658a8E3c8AFfeB8B321",
+          "secretName": "VALIDATOR_SIGNER",
+          "distinctValidator": true,
+          "signed": false,
+          "broadcast": false,
+          "observedAt": "2026-11-29T17:22:42Z"
+        },
+        "priorVerification": {
+          "runId": 46274131740,
+          "jobId": 141381423261,
+          "commit": "7b403e391112a097f3be1233e20d813f4a4fa60e",
+          "observedAt": "2026-11-29T14:40:41.117Z",
+          "validator": "0x26175874485De9143f1a90146bedf851599d47f6",
+          "batchPoster": "0x67117D7fe6E8b22C5f13C658a8E3c8AFfeB8B321",
+          "secretName": "VALIDATOR_SIGNER",
+          "distinctValidator": true,
+          "signed": false,
+          "broadcast": false
+        }
+      },
+      "deploymentSenderAvailability": {
+        "status": "Primary Hub signer designated and verified",
+        "chainId": 42161,
+        "signerIndex": 1,
+        "address": "0x064256591313eeb86a84a5cbcc4c6460791b96dd",
+        "verifiedAt": "2026-11-29T14:40:46.674Z",
+        "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+        "ownerRole": "Arbitrum One permanent governance, mint authority and recipient, pricer owner; separate child initial chain owner unchanged.",
+        "source": "User elected primary Hub signer; live list_available_signers confirmed default index 1.",
+        "execution": "Use existing Blockchain Operations Hub signerIndex 1 for contract creation, factory allowance and rollup creation; existing prepare/execute per-transaction approval. No new signer slot required.",
+        "ownerActions": "Parent owner-only calls are executed by the designated Safe via approved Safe transactions, not EOA signatures from the Safe address. Signer 1 transfers pricer ownership to Safe after creation. Child administration stays with existing designated child owner.",
+        "balanceStatus": "Live Arbitrum One balance 482837112590000 wei after confirmed rollup creation at nonce 4; next expected nonce 5, verify before use.",
+        "previousOwnerObservation": {
+          "address": "0x9f2B20A772246960810045905B7daccf960eE288",
+          "code": "0x",
+          "observedAt": "2026-11-29T10:13:05.171Z"
+        },
+        "ownerVerification": {
+          "chainId": 42161,
+          "address": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+          "observedAt": "2026-11-29T14:22:35.471Z",
+          "codeBytes": 171,
+          "threshold": 1,
+          "owners": [
+            "0x9f2B20A772246960810045905B7daccf960eE288"
+          ],
+          "source": "Blockchain Operations Hub eth_getCode and getThreshold()/getOwners() successful reads"
+        },
+        "priorDeployer": {
+          "address": "0xbf1fab164d8ae70e7f62580bb7dccd6dd25aa968",
+          "signerIndex": 2,
+          "verifiedAt": "2026-11-29T10:13:05.171Z",
+          "balanceStatus": "Signer 2 Arbitrum One balance read returned upstream HTTP 429; do not reuse old governance wallet balance as deployer funding."
+        }
+      },
+      "factoryBootstrap": {
+        "deployFactoriesToL2": true,
+        "retryableMaxFeePerGasWei": "100000000",
+        "requiredAllowanceWei": "124708400000000000",
+        "source": "https://github.com/OffchainLabs/nitro-contracts/blob/v3.2.0/src/rollup/DeployHelper.sol",
+        "submissionFeeSource": "https://github.com/OffchainLabs/nitro-contracts/blob/v3.2.0/src/bridge/ERC20Inbox.sol",
+        "calculation": "0.1247 CYD fixed keyless funding plus 4 * 21000 * 0.1 gwei; 18 decimals, zero ERC20 submission fee. Confirm exact live DeployHelper quote before approval.",
+        "activation": "Confirm fixed-price keyless factory transactions and token bridge bootstrap before raising child minimum to 3000 gwei. No permanent fee-policy change."
+      },
+      "acceptedSourceArchives": {
+        "tokens": {
+          "artifactId": 15252893335,
+          "runId": 46119355442,
+          "sha256": "5b60b7a5b54d0ea6a9be4baf612e45beaaceada92b4fffc8a5e305e5f08e4ae8"
+        },
+        "pricer": {
+          "artifactId": 15269793275,
+          "runId": 46162954936,
+          "sha256": "92cdee7257b88b856092c99d1f9f0da8474eebe3ca0c8c6ae767b9bf1ed39093",
+          "productionArtifactSha256": "6d16e478cced9d8f1735379f58604272582825160fe932949229590c3ffc3cda"
+        }
+      },
+      "acceptanceHandoff": {
+        "version": 24,
+        "path": "docs/launch-handoff-v24.md",
+        "baselineCommit": "7b403e391112a097f3be1233e20d813f4a4fa60e",
+        "policy": "Use successful v37 as accepted functional baseline; no further emulator repairs, full simulation reruns or all-in gas-difference qualification as a launch prerequisite. Preserve scope and historical evidence. Resume first outstanding actual transaction; verify ordinary live intent, approvals, receipts, roles and real startup. Owner excludes the live WETH cross-chain deposit, its funding and associated approvals from production deployment; retain historical simulation evidence and read-only routing checks. Owner-requested deployment-only native replay v49 passed (run 46397477701); no further replay required."
+      },
+      "directBridgeDeployment": {
+        "status": "passed within deployment/configuration scope",
+        "script": "bridge/deploy-direct-ybb-v3.js",
+        "commit": "4a3695712bde61a102487583e883de932cc21769",
+        "runId": 46264225366,
+        "jobId": 141350464428,
+        "artifactId": 15311755015,
+        "artifactSha256": "90580070a843049fab89c82fba43f0f909d06088e960ca7ca8be53f29ffcf30b",
+        "forkBlock": 528558486,
+        "parentGas": "20891480",
+        "childEvmGas": "11748016",
+        "oldBridgeParentGas": "62209877",
+        "savedParentGas": "41318397",
+        "quotedParentGasPriceWei": "20098000",
+        "parentBridgeExecutionCostWei": "419876965040000",
+        "historicalCoreGas": "9044368",
+        "combinedReferenceParentGas": "29935848",
+        "combinedReferenceExecutionCostWei": "601650673104000",
+        "scope": "Successful Arbitrum One live-state Anvil fork parent deployment; child deployment on separate local EVM, reciprocal router/gateway/ownership and token address checks. No real production deployment, cross-chain messaging or live child Nitro transaction qualification. Anvil gas does not include actual L1 posting charges. Historical core gas measured on separate disposable parent. No operational reserve or funding transfer included.",
+        "productionNote": "Use real receipt-derived inbox, parent proxy admin and executor, verified owner/signer addresses and exact live nonces. Child beacon factory's separate public initialization in this measurement must be executed atomically or with a controlled private launch sequence before accepting deposits. Example calldata is for disposable fixtures, not a signed or production-ready batch."
+      },
+      "integratedDirectRollout": {
+        "status": "Owner-accepted functional deployment baseline: successful integrated local Nitro rollout and positive bridge deposit",
+        "script": "bridge/deploy-direct-ybb-v5.js",
+        "commit": "df996dd0d7f70caf67f78948fce169e0ee4f974b",
+        "runId": 46269331363,
+        "jobId": 141366449910,
+        "artifactId": 15313043994,
+        "artifactSha256": "24c309717edef1d356f77be22a672af206cb5ef534583165cba2a4465ba5ed6f",
+        "completedAt": "2026-11-29T13:51:27Z",
+        "parentChainId": 412346,
+        "childChainId": 333334,
+        "parentGas": "29935848",
+        "parentTransactions": 18,
+        "parentFailedGas": "0",
+        "parentLocalPaidFeeWei": "2993584800000000",
+        "coreGas": "9044368",
+        "directBridgeParentGas": "20891480",
+        "childGas": "93829471164",
+        "childGasUsedForL1": "93816189105",
+        "childTransactions": 74,
+        "childFailedGas": "0",
+        "childPaidFeeWei": "9382947116400000000",
+        "directBridgeChildGas": "89363379906",
+        "directBridgeChildPaidFeeWei": "8936337990600000000",
+        "parentQuoteWei": "20200000",
+        "quoteObservedAt": "2026-11-29T13:51:48.346Z",
+        "parentExecutionCostReferenceWei": "604704129600000",
+        "nativeCreditWei": "10000000000000000000000",
+        "wethDeposit": {
+          "amountWei": "120000000000000000",
+          "receivedWei": "120000000000000000",
+          "parentVaultAssetWei": "120000000000000000",
+          "gatewaySharesWei": "120000000000000000",
+          "retryableFeeBudgetWei": "36000000000000000000",
+          "hash": "0xcb09966cf63a2329369b2cc72b8d03aee52952552d30d64af3a07a0290ae508d"
+        },
+        "feeFloorWei": "3000000000000",
+        "repairs": [
+          {
+            "runId": 46268515758,
+            "failure": "Nitro RPC native transaction fee cap 1 CYD",
+            "repair": "Disposable Nitro execution.rpc.tx-fee-cap 1000 CYD; no production configuration or fee economics changed"
+          },
+          {
+            "runId": 46268894809,
+            "failure": "Intrinsic gas too low after fee-floor transition during wCYD creation",
+            "repair": "Deploy wCYD before fee-floor activation and confirm RPC quote after activation"
+          }
+        ],
+        "scope": "Fresh disposable local Nitro parent and child; mainnet-style CYD initial mint, exchange rate, separate validator address and stake amounts, rollup creation, native credit, direct standard/custom YBB deployment, wCYD, fee floor and positive WETH deposit. Parent ledger excludes operator background and post-deployment smoke; child ledger includes system transactions and local parent data gas. No live Arbitrum One core rollout, active validator confirmation, withdrawal finalization, exact production role split, deferred vault/strategy economics or mainnet broadcast. Prior run 46264225366 establishes direct bridge parent gas on live-state Arbitrum One fork. Live Ethereum data posting charges and additional owner/signer operations, operating reserves excluded from parent execution quote.",
+        "productionNote": "Before actual child deployment, quote native transaction fees and set a bounded deployment RPC fee cap appropriate to CYD; default 1 native token may reject creation. Use actual receipt-derived input addresses and nonces; finish wrapper and bridge before raising the fee floor. Retain production ownership and distinct validator."
+      },
+      "validatorCredentialVerification": {
+        "status": "success",
+        "runId": 46289239512,
+        "jobId": 141428797682,
+        "commit": "f2a4bad014d69951551b0b0968fd74cb33ba9796",
+        "validator": "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45",
+        "batchPoster": "0x67117D7fe6E8b22C5f13C658a8E3c8AFfeB8B321",
+        "secretName": "VALIDATOR_SIGNER",
+        "distinctValidator": true,
+        "signed": false,
+        "broadcast": false,
+        "observedAt": "2026-11-29T17:22:42Z"
+      },
+      "predeploymentReview": {
+        "status": "Accepted functional simulation v37 and exact compiled artifacts retained. Verify real production dependencies at the appropriate step; additional complete-sequence simulation or gas comparison is not required.",
+        "passes": {
+          "configuration": "All intended roles, signer preflight, live Safe threshold/owner, three identical primary balance reads, four live pinned factory pointers and operating balance observations verified. No on-chain writes.",
+          "artifacts": "outer accepted archive, original token/pricer archives, integrated successful evidence archive SHA256 and CRC verified; direct bridge creation artifacts matched except external UpgradeExecutor dependency (exact creation data retained in integrated unsigned fixture); no recompilation required",
+          "runtime": "known validator genesis lookup failure remains unresolved; inspected pinned source and master source, same lookup; production startup RPC funding and live fee estimate unresolved"
+        },
+        "issues": [
+          {
+            "id": "actual-balance",
+            "status": "verified",
+            "detail": "0.00066 ETH confirmed on three reads, not stated 0.0066 ETH; active ceiling is the verified amount."
+          },
+          {
+            "id": "operating-balances",
+            "status": "open",
+            "detail": "Live Arbitrum One reads 2026-11-30: batch poster 0 ETH, replacement validator 0.00001 ETH. Fund as needed before real operator startup; verify actual Safe execution route independently."
+          },
+          {
+            "id": "validator-genesis",
+            "status": "Accepted patched executable built and provenance verified; verify active validator genesis/confirmation during actual startup",
+            "detail": "Resolve zero sentinel to genesisAssertionHash() then use getAssertionCreationBlockForLogLookup() for the exact assertion hash. Both paths share the same resolver and exact event topic. Preserve all confirmation, challenge, validation and non-genesis semantics. Exact pinned source patch; no changed canonical contracts. Build and targeted qualification required before declaring fixed in runtime. Build run 46291618886 succeeded; archive and binary hashes verified independently."
+          },
+          {
+            "id": "rpc",
+            "status": "open",
+            "detail": "Intermittent HTTP 429; successful retries restored live balance and template pointer checks. Reliable production RPC remains unverified. Complete-sequence estimates no longer required; estimate current transaction only."
+          },
+          {
+            "id": "production-role-split",
+            "status": "open",
+            "detail": "V37 uses local roles. Later production-parameter fork runs completed parent and child deployment checks with separate fixture roles. Actual Safe approvals, pricer ownership and production funding still require live receipt/readback verification; no additional fixture campaign."
+          },
+          {
+            "id": "child-signing-route",
+            "status": "open",
+            "detail": "Hub lists chain 7333 with zero providers as of 2026-11-30; establish authenticated private route after actual chain startup, before child transactions. Do not expose public sequencing or change designated signer."
+          },
+          {
+            "id": "child-rpc-fee-cap",
+            "status": "source repaired; production not executed",
+            "detail": "Production overlay inherited default 1 native-token RPC fee cap despite successful simulation using 1000 CYD on private child RPC. Updated overlay to the exact successful setting. This is an RPC acceptance ceiling, not authority to spend 1000 CYD. Exact child transaction fees still quoted separately."
+          },
+          {
+            "id": "bridge-executor-artifact",
+            "status": "exact bytecode retained; production loader qualification pending",
+            "detail": "Retain exact tested creation data from integrated unsigned fixture; check artifact identity on real production load. No recompilation or additional simulation prerequisite."
+          }
+        ],
+        "evidence": {
+          "acceptedArchiveSha256": "66117675230aa3ae8e01d44a6c5a9708a3883a3ad6d8d004324fa89905f0e924",
+          "integratedArchiveSha256": "24c309717edef1d356f77be22a672af206cb5ef534583165cba2a4465ba5ed6f",
+          "credentialRun": 46274131740,
+          "validatorFailureRun": 46181674503,
+          "integratedRun": 46269331363
+        },
+        "livePointerReadback": {
+          "observedAt": "2026-11-29T14:54:54.165Z",
+          "factory": "0xF5962AD061A1aD6F38F340F5b267b3593cC1Cd7B",
+          "rollupAdminLogic": "0xab7a44ce7e66963d2116dce74ab63eef88266c82",
+          "rollupUserLogic": "0xedc23dfc7d1e57ec07ea5ff7419634dbae08ed2c",
+          "bridgeCreator": "0xb3ef3ef9015ff876e4ceba6670b00c09635c7e69",
+          "l2FactoriesDeployer": "0xd5ac692ad897742efe44d54fda338b244fc7cfb6",
+          "lastPointerObservedAt": "2026-11-29T14:56:27.931Z",
+          "matchesPinned": true,
+          "scope": "Addresses matched; no fresh deployed bytecode hash comparison asserted"
+        }
+      },
+      "previousValidatorCredentialVerification": {
+        "runId": 46274131740,
+        "jobId": 141381423261,
+        "commit": "7b403e391112a097f3be1233e20d813f4a4fa60e",
+        "observedAt": "2026-11-29T14:40:41.117Z",
+        "validator": "0x26175874485De9143f1a90146bedf851599d47f6",
+        "batchPoster": "0x67117D7fe6E8b22C5f13C658a8E3c8AFfeB8B321",
+        "secretName": "VALIDATOR_SIGNER",
+        "distinctValidator": true,
+        "signed": false,
+        "broadcast": false
+      },
+      "deploymentOnlyReplay": {
+        "status": "passed; successful native Nitro v37 replay with WETH deposit explicitly excluded",
+        "workflowVersion": 49,
+        "runId": 46397477701,
+        "jobId": 141775057862,
+        "sourceCommit": "a76433048ed6167ecfd0630762e0cdf5e40374d4",
+        "runner": "bridge/deploy-direct-ybb-v10.js",
+        "artifactId": 15369141100,
+        "artifactSha256": "bedbe2ab54e1fa9a4c8f8303e7e6ab0e83d8854d5ba7147839bfff67adfac0ed",
+        "artifactBytes": 7606772,
+        "completedAt": "2026-11-30T10:14:30Z",
+        "ledgerComplete": true,
+        "ledgerErrors": [],
+        "parentChainId": 412346,
+        "childChainId": 333334,
+        "parentTransactions": 18,
+        "childTransactions": 74,
+        "parentBridgeTransactions": 10,
+        "childBridgeTransactions": 19,
+        "parentGas": 29935848,
+        "parentLocalPaidFeeWei": "2993584800000000",
+        "childGas": 94391362357,
+        "childGasUsedForL1": 94378080298,
+        "childPaidFeeWei": "9439136235700000000",
+        "failedTransactions": 0,
+        "nativeCreditWei": "10000000000000000000000",
+        "feeConfigHash": "0x9b44f3f537d66b4691f84ea5cdc99c4701deeda89a65c1512ed24433e1b7bbdd",
+        "feeFloorWei": "3000000000000",
+        "wethSmoke": "excluded",
+        "scope": "Exact v37 native Nitro fixture deployment job and contract sources, with optional no-WETH-deposit branch and retained read-only routing. No real mainnet broadcast, active validator confirmation, production role split, or actual production runner execution established. Preserve original v37 evidence."
+      },
+      "actualRollupCreation": {
+        "transactionHash": "0xabb7581e7f5bb52df572ceeb6e1860cbb3dba8af935dc907ee7a15256d8e865b",
+        "blockNumber": 528827944,
+        "receiptStatus": 1,
+        "confirmationDepthAtFirstCheck": 8,
+        "observedAt": "2026-11-30T11:14:24Z",
+        "gasUsed": "7777978",
+        "effectiveGasPriceWei": "20146000",
+        "paidFeeWei": "156695144788000",
+        "gasLimit": "9000000",
+        "nonce": 4,
+        "maxFeePerGasWei": "22047145",
+        "maxPriorityFeePerGasWei": "0",
+        "intentSha256": "0x65aea40107dae426a68c770d67d0e71697bcc17b2030248c9964dd3a34587ef5",
+        "rollup": "0xac3ec15201a21feed4600424ffa36531ac29a9b0",
+        "nativeToken": "0xcd01ee483a91177dfd70e4feea4f9dfe150f3078",
+        "inbox": "0xde4d823525352007e64b9388d4b88bc1cfbba8bc",
+        "outbox": "0xf9fce1b2857e08d4cfaffd7274449b92e4ea5eea",
+        "rollupEventInbox": "0x03ddb6ba53a394c8b88010c4b8b3a8e63436df1d",
+        "challengeManager": "0x2b0958ba01d9c1475bd22182dd936d0d343db7fb",
+        "adminProxy": "0x7df52a01fa584c26b11b069611d7b7d29d5003e4",
+        "sequencerInbox": "0xd5ad6ca18c956772bf98d20b46d662d0b410d765",
+        "bridge": "0xc1066f2cd8d340456450224c5d46921b3fbe3cad",
+        "upgradeExecutor": "0xb610162fadcf2378eed64f83ab991f8eb5266752",
+        "validatorWalletCreator": "0xb7fe37712e46f28c8f22ec4baa33a09fb8b52bd0",
+        "feeTokenPricer": "0x34ac1f4e8ae118871e72445360d70e06e98445af",
+        "verification": {
+          "rollupOwner": "0xb610162fadcf2378eed64f83ab991f8eb5266752",
+          "proxyAdminOwner": "0xb610162fadcf2378eed64f83ab991f8eb5266752",
+          "safeHasExecutorRole": true,
+          "chainId": 7333,
+          "stakeToken": "0xcd01ee483a91177dfd70e4feea4f9dfe150f3078",
+          "nativeToken": "0xcd01ee483a91177dfd70e4feea4f9dfe150f3078",
+          "batchPosterAuthorized": true,
+          "validatorAuthorized": true
+        },
+        "remainingSignerBalanceWei": "482837112590000",
+        "scope": "Successful Arbitrum One receipt and live state readbacks; not L1 finality, child startup, active validator confirmation, child credit or bridge deployment."
+      },
+      "rpcOrigin": {
+        "observedAt": "2026-11-30T14:14:18Z",
+        "status": "Cloudflare origin and Worker provisioned; active connector and verified child RPC pending",
+        "publicRpc": "https://rpc.curveyield.org",
+        "protectedOrigin": "https://mainnet-origin.curveyield.org",
+        "chainId": "0x1ca5",
+        "tunnel": {
+          "name": "Chain",
+          "id": "ddd4934f-f9f2-46d0-9970-d154e18d5a53",
+          "configurationVersion": 1,
+          "localOrigin": "http://127.0.0.1:8449",
+          "activeConnections": 0
+        },
+        "dnsRecordId": "0aad3652e11de2307e5388b140f90a20",
+        "accessApplicationId": "8c26abc1-6fc9-49dd-87b5-8cc09d1e135c",
+        "accessPolicyId": "1c337de7-2e0e-4099-b491-e88cc8d39c59",
+        "accessServiceTokenResourceId": "26e8d10e-f1a6-4371-913c-ff6a16858c28",
+        "worker": {
+          "name": "curveyield-chain-rpc",
+          "versionId": "99333bba-6aea-4d76-89c9-56fd86adecce",
+          "deploymentId": "198f1052-5329-47c3-840a-00f1b7f4a534",
+          "sourceCommit": "10b6bdc3a0ce4b1dafa0440ff971534f70e47d32",
+          "bindings": [
+            "MAINNET_ORIGIN",
+            "MAINNET_ACCESS_CLIENT_SECRET"
+          ],
+          "publicHealth": "unavailable",
+          "unauthenticatedOriginStatus": 403
+        },
+        "connector": {
+          "release": "https://github.com/cloudflare/cloudflared/releases/tag/2026.11.1",
+          "sha256": "97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7",
+          "officialChecksumMatched": true,
+          "githubSecret": "MAINNET_TUNNEL_TOKEN",
+          "githubSecretProvisioned": true,
+          "githubSecretVerification": "Repository Actions secrets settings inspected after owner reported provisioning; MAINNET_TUNNEL_TOKEN present; value not read or validated"
+        },
+        "campaign": {
+          "runId": 46412175815,
+          "jobId": 141825625048,
+          "revision": "e5eb74471a16b26271c0184084584a4a95cb18fc",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "cleanup": "success",
+          "artifactId": 15390098380,
+          "preparationBranch": "mainnet-rpc-origin-v1"
+        },
+        "earlyTransition": {
+          "incumbentRunId": 46692087769,
+          "incumbentGenesis": {
+            "hash": "0xd879ff05b6abcf544a885315d6fa500582d327fada5036983a230d705c977392",
+            "stateRoot": "0xc26f04274d08ded9e86ae3999573871c4b61f1c394506bdeb7b1e59bd72a0e55"
+          },
+          "minimumParentBatchCount": 9,
+          "checkpoint": {
+            "batch": 8,
+            "block": {
+              "hash": "0x9121a6456c75122ce94552d6ee3e10570f9de5d4641da131c751b9209978d132",
+              "number": 38,
+              "receiptsRoot": "0xd7a92f3697d06225df2a55e920d2f7a04a4b78f19a42e774c4a3993e342c61bb",
+              "stateRoot": "0x18b0561ab9f3b6b83c93051b96effe9c10ac6581eb33fb16a952167165a8212b",
+              "transactionsRoot": "0x2e3197df55f9beae15acefbe1610c8c0ca9899e1eb8496fd3e65a8bbd35052df"
+            }
+          },
+          "lastObservedChild": {
+            "number": 125,
+            "hash": "0xf887bbb8ca5e370c65d3d502a2cb7ac6ef36a9f20018941596e14bcd04c0e1a2"
+          },
+          "pendingNonceDrainVerifiedByFinalRun": false,
+          "unpublishedChildStateVerified": false,
+          "ownerCancelled": false,
+          "latestBatchTransaction": "0xd6dbb728947d0919023606680203c2d06670a05ab466f134e2802d983c2a1cef",
+          "snapshotAvailable": false,
+          "failedSuccessorRunId": 46744166350,
+          "recoveryEvidence": "handoff-evidence-46692087769: mainnet-checkpoint-46692087769.json; artifact 15547576538 contains evidence only, not database snapshot"
+        },
+        "next": "Recover the independently observed published block 38/batch 8 after hosted timeout. Parent batch count 9 verified on Arbitrum at 22:45 UTC. Block 125 was observed before outage; unpublished blocks have no retained snapshot. Reconcile original deployment receipts before any further transactions. Preserve slot B-only publication and signer exclusivity."
+      },
+      "actualStartupPreparation": {
+        "manifest": "node/mainnet-launch-v1.json",
+        "manifestCommit": "b1d44b81c7cfda1924509f10407a7e98834d051e",
+        "observedAt": "2026-11-30T11:20:01Z",
+        "operatorCyd": {
+          "batchPoster": "60000000000000000000000",
+          "validator": "80000000000000000000000",
+          "primary": "10000000000000000000000"
+        },
+        "primaryInboxAllowanceWei": "0",
+        "operatorEthWei": {
+          "batchPoster": "100000000000000",
+          "validator": "10000000000000"
+        },
+        "verification": {
+          "baseStakeWei": "50000000000000000000000",
+          "validatorAfkBlocks": "0",
+          "validatorWhitelistDisabled": false,
+          "validatorAuthorized": true,
+          "batchPosterAuthorized": true
+        },
+        "next": "Run existing mainnet-startup profile using config v98 and node/mainnet-launch-v1.json; verify actual readiness and canonical state before native CYD deposit.",
+        "operatorEthVerifiedAt": "2026-11-30T11:24:18Z"
+      }
+    },
+    "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49"
+  },
+  "bridge": {
+    "mode": "yield-bearing",
+    "creatorMethod": "Direct deployment; no general-purpose YBB TokenBridgeCreator",
+    "ethNativeStandardGateway": "L1YbbERC20Gateway",
+    "ethNativeCustomGateway": "L1YbbCustomGateway",
+    "nativeEthAndCanonicalWeth": "Existing ETH-gas testnet uses v2 WETH routing candidate. Planned custom-token mainnet uses native fee token bridge; WETH uses normal yield-bearing ERC20 gateway.",
+    "defaultTargetAllocationWad": "0",
+    "beneficiary": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+    "keeper": null,
+    "performanceFeePercentOfSurplus": 100,
+    "subVaultPerAsset": 1,
+    "assetCandidates": [
+      "USDC",
+      "USDT",
+      "WBTC",
+      "WETH"
+    ],
+    "strategies": [],
+    "productionAssetsNotActivated": true,
+    "tokenNaming": {
+      "namePrefix": "CurveYield ",
+      "symbolPrefix": "cy",
+      "status": "candidate; confirm before first token mint"
+    },
+    "liquidityReserve": "100% idle initially; configure after strategy qualification",
+    "lossPolicy": "pro-rata share redemption below par; no promise of principal protection",
+    "withdrawal": "canonical child burn; finalize parent message to receive master-vault shares; redeem separately with minAssets",
+    "weth": {
+      "required": true,
+      "parentAsset": "canonical Arbitrum One WETH; separately verify the asset on other parent chains",
+      "childRepresentation": "separate non-rebasing ERC20 claim on WETH MasterVault shares",
+      "preferredGateway": "ETH baseline: L1YbbERC20Gateway / L2ERC20Gateway with route registration. Custom-token mainnet: L1OrbitYbbERC20Gateway / L2ERC20Gateway.",
+      "alternativeGateway": "existing L1YbbCustomGateway / L2CustomGateway only if standard route proves incompatible",
+      "childSymbol": "cyWETH (proposed)",
+      "nativeWrapUnwrap": false,
+      "configureBeforeFirstBridgeDeposit": true,
+      "verifyBothRouterMappings": true,
+      "legacyWethGateway": "ETH baseline only: ordinary WETH route must not be used for yield-bearing deposits. ERC20-gas creator omits special WETH gateway.",
+      "strategy": null,
+      "allocationWad": "0",
+      "yieldRecipient": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+      "status": "Verified canonical Arbitrum One WETH address and ABI; locally deployed canonical WETH successfully routed through standard YBB gateway, child token burned, returned vault shares redeemed into WETH with minAssets protection and zero target allocation. Mainnet deployment remains pending.",
+      "parentAssetAddress": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+      "parentAssetChainId": 42161,
+      "parentAssetDecimals": 18
+    },
+    "customGasStandardGateway": "L1OrbitYbbERC20Gateway",
+    "customGasCustomGateway": "L1OrbitYbbCustomGateway",
+    "implementation": {
+      "upstreamCommit": "353bdb157f5b0e0300397406b140866782dfb183",
+      "deploymentPatch": "bridge/patches/ybb-deployment-v3.patch",
+      "parentQualification": {
+        "runId": 46154879429,
+        "artifactId": 15266559898,
+        "result": "13 passed, zero failed; upstream fixture on Arbitrum One fork",
+        "status": "passed"
+      },
+      "runtimeQualification": {
+        "runId": 46161585039,
+        "artifactId": 15270197024,
+        "sourceCommit": "6a6d5d68b5a41e60f46d490106790ac2ab469fab",
+        "localVariant": "l3-custom-18",
+        "sdkVersion": "4.0.5",
+        "fixturePatch": "bridge/patches/ybb-litro-fixture-v7.patch",
+        "result": "10 passed, zero failed; actual exported deployment functions, native token discovery, standard/custom deposits, WETH round trip and underlying redemption, native gas-token outbox withdrawal and observed parent-cost reimbursement",
+        "status": "passed",
+        "limitations": "Disposable local Nitro L3; no production CYD or Arbitrum One bridge deployed. Exported functions executed directly; CLI file output and explorer publication not exercised."
+      },
+      "sdkVersion": "4.0.5",
+      "deploymentScriptQualification": {
+        "patch": "bridge/patches/ybb-deployment-v3.patch",
+        "sourceCommit": "282b29ce254df1c1d9e7e604b9df0b6482e36790",
+        "runId": 46161585039,
+        "status": "Strict TypeScript checks and direct execution of both exported production deployment functions passed on local custom-gas L3. Explorer verification disabled only for local qualification; default unchanged."
+      },
+      "surplusQualification": {
+        "runId": 46166329317,
+        "artifactId": 15271608872,
+        "sourceCommit": "eb327881542720c2271412093e4634b1c246cdd5",
+        "artifactSha256": "9ca433770728d4e27f8292bb21d0ce4b45772222a777f6e3d2d3b1d277cbc324",
+        "status": "passed",
+        "result": "9 passed; 0 failed; 0 skipped; 147 bridge Solidity files compiled",
+        "scope": "Pinned upstream MasterVaultFees positive accounting cases: idle and subvault surplus, partial illiquid withdrawal, zero profit, exact surplus math and unnecessary transfer avoidance.",
+        "limitations": "Isolated parent fork with fixture tokens, mock gateway router and modeled strategy yield. No production assets, treasury beneficiary or strategy activated. Actual deployed gateway/vault role configuration and buy-and-freeze remain pending."
+      },
+      "precisionQualification": {
+        "runId": 46167482263,
+        "artifactId": 15271988724,
+        "sourceCommit": "61ed5413e72f43fa7c94ca601f20f665c1212200",
+        "artifactSha256": "018ca3fef5c042e0dbfe5a8d2c930b93c0a3bff3b467f188973bd31ae91311d2",
+        "fixture": "bridge/patches/ybb-litro-fixture-v8.patch",
+        "status": "passed",
+        "result": "2 passed; 147 Solidity files compiled; exact 6/8 decimal local canonical round trips",
+        "cases": [
+          {
+            "precision": 6,
+            "deposited": "12345678",
+            "redeemed": "5123456",
+            "remaining": "7222222"
+          },
+          {
+            "precision": 8,
+            "deposited": "1234567800",
+            "redeemed": "512345600",
+            "remaining": "722222200"
+          }
+        ],
+        "limitations": "Disposable local Nitro chain with fixture ERC20s; real USDC, USDT0 and WBTC deployments are not activated or end-to-end qualified."
+      },
+      "directDeployment": {
+        "status": "passed within deployment/configuration scope",
+        "script": "bridge/deploy-direct-ybb-v3.js",
+        "commit": "4a3695712bde61a102487583e883de932cc21769",
+        "runId": 46264225366,
+        "jobId": 141350464428,
+        "artifactId": 15311755015,
+        "artifactSha256": "90580070a843049fab89c82fba43f0f909d06088e960ca7ca8be53f29ffcf30b",
+        "forkBlock": 528558486,
+        "parentGas": "20891480",
+        "childEvmGas": "11748016",
+        "oldBridgeParentGas": "62209877",
+        "savedParentGas": "41318397",
+        "quotedParentGasPriceWei": "20098000",
+        "parentBridgeExecutionCostWei": "419876965040000",
+        "historicalCoreGas": "9044368",
+        "combinedReferenceParentGas": "29935848",
+        "combinedReferenceExecutionCostWei": "601650673104000",
+        "scope": "Successful Arbitrum One live-state Anvil fork parent deployment; child deployment on separate local EVM, reciprocal router/gateway/ownership and token address checks. No real production deployment, cross-chain messaging or live child Nitro transaction qualification. Anvil gas does not include actual L1 posting charges. Historical core gas measured on separate disposable parent. No operational reserve or funding transfer included.",
+        "productionNote": "Use real receipt-derived inbox, parent proxy admin and executor, verified owner/signer addresses and exact live nonces. Child beacon factory's separate public initialization in this measurement must be executed atomically or with a controlled private launch sequence before accepting deposits. Example calldata is for disposable fixtures, not a signed or production-ready batch."
+      },
+      "integratedDirectDeployment": {
+        "status": "passed integrated local Nitro rollout and positive bridge deposit",
+        "script": "bridge/deploy-direct-ybb-v5.js",
+        "commit": "df996dd0d7f70caf67f78948fce169e0ee4f974b",
+        "runId": 46269331363,
+        "jobId": 141366449910,
+        "artifactId": 15313043994,
+        "artifactSha256": "24c309717edef1d356f77be22a672af206cb5ef534583165cba2a4465ba5ed6f",
+        "completedAt": "2026-11-29T13:51:27Z",
+        "parentChainId": 412346,
+        "childChainId": 333334,
+        "parentGas": "29935848",
+        "parentTransactions": 18,
+        "parentFailedGas": "0",
+        "parentLocalPaidFeeWei": "2993584800000000",
+        "coreGas": "9044368",
+        "directBridgeParentGas": "20891480",
+        "childGas": "93829471164",
+        "childGasUsedForL1": "93816189105",
+        "childTransactions": 74,
+        "childFailedGas": "0",
+        "childPaidFeeWei": "9382947116400000000",
+        "directBridgeChildGas": "89363379906",
+        "directBridgeChildPaidFeeWei": "8936337990600000000",
+        "parentQuoteWei": "20200000",
+        "quoteObservedAt": "2026-11-29T13:51:48.346Z",
+        "parentExecutionCostReferenceWei": "604704129600000",
+        "nativeCreditWei": "10000000000000000000000",
+        "wethDeposit": {
+          "amountWei": "120000000000000000",
+          "receivedWei": "120000000000000000",
+          "parentVaultAssetWei": "120000000000000000",
+          "gatewaySharesWei": "120000000000000000",
+          "retryableFeeBudgetWei": "36000000000000000000",
+          "hash": "0xcb09966cf63a2329369b2cc72b8d03aee52952552d30d64af3a07a0290ae508d"
+        },
+        "feeFloorWei": "3000000000000",
+        "repairs": [
+          {
+            "runId": 46268515758,
+            "failure": "Nitro RPC native transaction fee cap 1 CYD",
+            "repair": "Disposable Nitro execution.rpc.tx-fee-cap 1000 CYD; no production configuration or fee economics changed"
+          },
+          {
+            "runId": 46268894809,
+            "failure": "Intrinsic gas too low after fee-floor transition during wCYD creation",
+            "repair": "Deploy wCYD before fee-floor activation and confirm RPC quote after activation"
+          }
+        ],
+        "scope": "Fresh disposable local Nitro parent and child; mainnet-style CYD initial mint, exchange rate, separate validator address and stake amounts, rollup creation, native credit, direct standard/custom YBB deployment, wCYD, fee floor and positive WETH deposit. Parent ledger excludes operator background and post-deployment smoke; child ledger includes system transactions and local parent data gas. No live Arbitrum One core rollout, active validator confirmation, withdrawal finalization, exact production role split, deferred vault/strategy economics or mainnet broadcast. Prior run 46264225366 establishes direct bridge parent gas on live-state Arbitrum One fork. Live Ethereum data posting charges and additional owner/signer operations, operating reserves excluded from parent execution quote.",
+        "productionNote": "Before actual child deployment, quote native transaction fees and set a bounded deployment RPC fee cap appropriate to CYD; default 1 native token may reject creation. Use actual receipt-derived input addresses and nonces; finish wrapper and bridge before raising the fee floor. Retain production ownership and distinct validator."
+      }
+    },
+    "parentAssetCandidates": {
+      "chainId": 42161,
+      "activationStatus": "not activated; retain existing candidate scope, zero initial strategy allocation",
+      "observedAt": "2026-11-28",
+      "assets": [
+        {
+          "candidate": "USDC",
+          "address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+          "name": "USD Coin",
+          "symbol": "USDC",
+          "decimals": 6,
+          "implementation": "0x86e721b43d4ecfa71119dd38c0f938a75fdb57b3",
+          "implementationName": "FiatTokenV2_2",
+          "abiStatus": "verified implementation; name, symbol and decimals read on parent; transfer, transferFrom, approve, allowance and balanceOf signatures verified",
+          "qualification": "Matching fixture precision passed local Nitro bridge round trip in run 46167482263; actual asset integration pending."
+        },
+        {
+          "candidate": "USDT",
+          "address": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+          "name": "USD₮0",
+          "symbol": "USD₮0",
+          "decimals": 6,
+          "implementation": "0x3263cd783823d04a6b9819517e0e6840d37ca3f4",
+          "implementationName": "ArbitrumExtensionV2",
+          "abiStatus": "verified implementation; name, symbol and decimals read on parent; transfer, transferFrom, approve, allowance and balanceOf signatures verified",
+          "source": "https://docs.usdt0.to/technical-documentation/deployments",
+          "qualification": "Matching fixture precision passed local Nitro bridge round trip in run 46167482263; actual asset integration pending."
+        },
+        {
+          "candidate": "WBTC",
+          "address": "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f",
+          "decimals": 8,
+          "implementation": "0x3f770ac673856f105b586bb393d122721265ad46",
+          "abiStatus": "verified implementation; name, symbol and decimals read on parent; transfer, transferFrom, approve, allowance and balanceOf signatures verified",
+          "qualification": "Matching fixture precision passed local Nitro bridge round trip in run 46167482263; actual asset integration pending.",
+          "name": "Wrapped BTC",
+          "symbol": "WBTC",
+          "implementationName": "StandardArbERC20"
+        },
+        {
+          "candidate": "WETH",
+          "address": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+          "decimals": 18,
+          "implementation": "0x8b194beae1d3e0788a1a35173978001acdfba668",
+          "abiStatus": "previously verified canonical WETH address and ABI",
+          "qualification": "local WETH bridge round trip and redemption passed; production deployment pending"
+        }
+      ]
+    }
+  },
+  "gasToken": {
+    "requiredForPlannedMainnet": true,
+    "parentTokenAddress": "0xcd01ee483a91177dfd70e4feea4f9dfe150f3078",
+    "name": "CurveYield",
+    "symbol": "CYD",
+    "supply": "100000000",
+    "decimalsRecommendation": 18,
+    "mode": "canonical parent lock / child native credit",
+    "pricing": {
+      "initial": "unmodified Arbitrum OwnerAdjustableExchangeRatePricer",
+      "initialRate": "164632000000000000000000",
+      "owner": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+      "later": "ETH/CYD pool oracle",
+      "poolAddress": null,
+      "oracleMethod": null,
+      "status": "Actual CYD runtime adjustable pricer changes to 2 and 0.5 CYD/ETH verified against real parent spending reports and native collector balance increases. Production owner, rate calibration and ETH replenishment pending.",
+      "upstream": {
+        "repository": "OffchainLabs/nitro-contracts",
+        "tag": "v3.2.0",
+        "commit": "2695e7b3e3f460531e2b77fed48a60561c54d90e",
+        "path": "test/foundry/fee-token-pricers/OwnerAdjustableExchangeRatePricer.sol",
+        "blob": "c8713b5d9177205930a85dc024487669febb1c92",
+        "license": "MIT",
+        "productionStatus": "upstream unaudited example; qualification pending"
+      },
+      "rateUnits": "CYD per ETH scaled by 1e18",
+      "replacementMethod": "SequencerInbox.setFeeTokenPricer(address)",
+      "qualification": {
+        "parent": {
+          "runId": 46138297631,
+          "artifactId": 15260463685,
+          "parentBlock": 528265382,
+          "status": "3 passed; unit, higher and fractional rates; ArbOS precompile fixtures",
+          "sourceCommit": "5df803a81691963d5bdba8840f71d80e8b2c890c",
+          "productionCompile": {
+            "runtimeBytes": 863,
+            "creationBytes": 1101,
+            "compiler": "0.8.17+commit.8df45f5f",
+            "optimizerRuns": 2000,
+            "evmVersion": "london",
+            "runId": 46162954936,
+            "artifactId": 15269793275,
+            "sha256": "6d16e478cced9d8f1735379f58604272582825160fe932949229590c3ffc3cda",
+            "status": "Production-profile JSON recovered and checksum preserved; exact creation bytecode deployed in successful fork fixture v3."
+          },
+          "retainedArtifact": {
+            "runtimeBytes": 708,
+            "creationBytes": 946,
+            "optimizerRuns": 20,
+            "compiler": "0.8.17",
+            "evmVersion": "london",
+            "bytecodeHash": "none",
+            "status": "Verified test-profile JSON only."
+          },
+          "preservationFix": {
+            "commit": "7ae5c855a3f6d8650e93ca8b1d857b67b95a32e5",
+            "status": "Exercised successfully in run 46162954936; production artifact independently verified."
+          },
+          "latestTestQualification": {
+            "runId": 46163582525,
+            "artifactId": 15270860819,
+            "parentBlock": 528322335,
+            "sourceCommit": "7ca26de191ecac844746b08316227f58fc238f1e",
+            "fixture": "sequencer/tests/CYDFeePricerQualificationV3.t.sol",
+            "status": "3 passed; exact preserved production pricer creation bytecode, runtime 863 bytes; unit, higher and fractional rates with pinned inbox/bridge and modeled ArbOS precompiles",
+            "productionArtifactSha256": "6d16e478cced9d8f1735379f58604272582825160fe932949229590c3ffc3cda",
+            "limitations": "Actual child runtime still uses constant rate; installation, production owner and launch rate pending."
+          }
+        },
+        "child": {
+          "runId": 46159169727,
+          "artifactId": 15269002723,
+          "sourceCommit": "d1d260be755b9cd1eef8aa0a03449de9c0162671",
+          "status": "1 passed; real local Nitro spending report and positive native batch-poster collector balance change",
+          "fixturePatch": "bridge/patches/ybb-litro-fixture-v4.patch",
+          "pricer": "Litro constant rate, 1e18; not the owner-adjustable contract",
+          "parentBlock": 303,
+          "messageNumber": "23",
+          "reportedPrice": "100000000",
+          "collectorIncrease": "431999961600",
+          "childUpdate": "1795879211",
+          "limitations": "Observed real local reimbursement; not exact isolated payment attribution, production exchange-rate calibration, adjustable pricer installation, or ETH replenishment. Mainnet remains undeployed."
+        },
+        "actualCydRuntime": {
+          "runId": 46171636373,
+          "jobId": 141061145301,
+          "artifactId": 15273728993,
+          "sourceCommit": "790a5f6e673f36992014918226403d52c75f3ad7",
+          "artifactSha256": "cff9919133ddc6832aa4a2ea305af1a97ba27a9f21593be8486621def35d3ddd",
+          "status": "passed",
+          "childChainId": 333334,
+          "parentChainId": 412346,
+          "feeTokenPricer": "0xE8d67EEecb40fee0020Dc3A1295e7F1A7c9B4d93",
+          "cases": [
+            {
+              "rate": "2000000000000000000",
+              "parentBlock": 231,
+              "message": "11",
+              "parentBaseFee": "100000000",
+              "reportedPrice": "200000000",
+              "reportTimestamp": "1795887704",
+              "childUpdate": "1795887704",
+              "collectorIncrease": "179199982080",
+              "gasUsedForL1": "1792"
+            },
+            {
+              "rate": "500000000000000000",
+              "parentBlock": 235,
+              "message": "12",
+              "parentBaseFee": "100000000",
+              "reportedPrice": "50000000",
+              "reportTimestamp": "1795887719",
+              "childUpdate": "1795887719",
+              "collectorIncrease": "187599982080",
+              "gasUsedForL1": "1876"
+            }
+          ],
+          "limitations": "Local actual CYD rollup. Observed positive collector balance changes across reporting windows; not isolated exact payment attribution to a single report, production rate calibration, ETH replenishment, or execution-fee distribution."
+        }
+      },
+      "initialRateBasis": {
+        "targetCydUsd": "0.01",
+        "referenceEthUsd": "1646.32",
+        "referenceDate": "2026-11-28",
+        "source": "https://coinmarketcap.com/es/currencies/ethereum/eth/usd/",
+        "cydPerEth": "164632",
+        "status": "Indicative rate; refresh ETH/USD at initialization. Not a market-price guarantee."
+      }
+    },
+    "parentGasCurrency": "ETH",
+    "stakingCurrency": "CYD on planned mainnet; existing testnet WETH unchanged",
+    "nativeGasTokenYield": "not provided by ordinary YBB ERC20 gateways",
+    "existingTestnet": "retain ETH deployment; custom gas token requires distinct deployment planning",
+    "deploymentAuthorized": false,
+    "transferTaxDesign": {
+      "required": true,
+      "representation": "supplied CurveYield XToken v1",
+      "sourceSha256": "d31952712905b163f3c6e05fce99438eb3f0bdede5ba31c40b5af0db03c859e3",
+      "nativeGasTokenMustRemainFeeFree": true,
+      "backing": "wCYD; standard 1:1 wrapped-native CYD ERC20 for ERC4626 asset",
+      "exemptionFee": null,
+      "exemptionDelayBlocks": null,
+      "exemptionDurationBlocks": null,
+      "exemption": "preserve supplied route and public delayed exemption semantics",
+      "status": "v32 confirmed current share holder withdrawal whitelist; v31 shared recipient and v30 fee caps/split retained; implementation pending",
+      "symbol": "wCYDx",
+      "displayName": "CurveYield Vault",
+      "displayNameStatus": "confirmed",
+      "rateDenominator": 100000,
+      "transferTaxRate": null,
+      "transferTaxMaxRate": 125,
+      "transferBurnRate": null,
+      "transferBurnMaxRate": 125,
+      "withdrawFeeRate": null,
+      "withdrawFeeMaxRate": 3500,
+      "withdrawFeeAllocationBps": {
+        "actualShareBurn": 5000,
+        "localPermanentFreezer": 5000
+      },
+      "withdrawFeeWhitelist": {
+        "enabled": true,
+        "initialMembers": [],
+        "authority": "existing vault owner",
+        "key": "current wallet holding the shares whose balance is debited at withdrawal execution (ERC4626 owner argument; msg.sender for leave)",
+        "effect": "exempt entire withdrawal fee including both components; applies to withdraw/redeem/leave and delegated operations; does not alter ordinary redemption burn",
+        "status": "user-confirmed current-share-holder semantics; implementation pending",
+        "evaluation": "evaluate membership at execution, not original deposit, historical ownership, approval, request, transaction caller or asset receiver; no holding-duration requirement or inherited exemption on transferred shares"
+      },
+      "feeRecipient": {
+        "field": "feeRecipient",
+        "count": 1,
+        "destination": "local permanent freezer",
+        "address": null,
+        "scope": "all transferred tax shares: transfer/swap tax and non-burned half of withdrawal fee; existing native exemption request fee uses the same recipient",
+        "configuration": "reuse existing recipient field and configuration mechanism; no secondary recipient or setter"
+      }
+    },
+    "maxMintTokens": "1000000000",
+    "maxMintCapImmutable": true,
+    "mintCapInterpretation": "lifetime issuance recommended; no burn/re-mint mechanism selected",
+    "mintAuthority": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+    "nativeTransferTaxBps": 0,
+    "nativeTransferBurnBps": 0,
+    "rebasing": false,
+    "wrappedNative": {
+      "symbol": "wCYD",
+      "displayName": "Wrapped CurveYield",
+      "displayNameStatus": "proposed",
+      "mode": "standard 1:1 native CYD wrapper",
+      "transferTaxBps": 0,
+      "transferBurnBps": 0,
+      "address": null,
+      "qualification": {
+        "runId": 46159501826,
+        "artifactId": 15268643160,
+        "sourceCommit": "9dc38bf76e40ef17a75319e04ddcc2301eadd720",
+        "fixturePatch": "bridge/patches/ybb-litro-fixture-v5.patch",
+        "status": "passed",
+        "runtimeBytes": {
+          "wCYD": 1763,
+          "wCYDx": 10986,
+          "FreezerCustody": 1074
+        },
+        "creationBytes": {
+          "wCYD": 2060,
+          "wCYDx": 12482,
+          "FreezerCustody": 2034
+        },
+        "verified": "Native wrapping/unwrapping, vault deposit and redemption, transfer tax/burn, withdrawal tax/burn, native exemption request fee and frozen-share gross backing on disposable 18-decimal custom-gas Nitro L3",
+        "custodyResult": {
+          "direct": "10000000000000000",
+          "shares": "4000000000000000",
+          "backing": "4012081796515953"
+        },
+        "limitations": "Uses test gas token and FreezerCustody base without remote reporting; production PermanentFreezer OApp, endpoint/peer, full deployment and exemption timing remain unverified."
+      }
+    },
+    "operatorCollateral": {
+      "validator": {
+        "asset": "CYD",
+        "chainId": 42161,
+        "mechanism": "native BoLD configurable stake token",
+        "baseStake": "50000000000000000000000",
+        "challengeStakeAmounts": [
+          "10000000000000000000000",
+          "10000000000000000000000",
+          "10000000000000000000000"
+        ],
+        "status": "Selected base 50,000 CYD and three 10,000 CYD challenge levels; actual staking pending.",
+        "unstakingFee": "apply shared operatorCollateral.unstakingFee to withdrawStakerFunds and refundable CYD challenge bonds",
+        "numBigStepLevel": 1,
+        "loserStakeEscrow": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49"
+      },
+      "parentOperatingCurrency": "ETH",
+      "childGasCurrency": "CYD",
+      "parentFeeReimbursement": "CYD priced against ETH; actual reimbursement route pending verification",
+      "unstakingFee": {
+        "rateBps": 50,
+        "ratePercent": "0.5",
+        "destination": "home MegaFreezer on Arbitrum One",
+        "recipientAddress": null,
+        "scope": "all returned CYD staking principal from validator/assertion and refundable challenge bonds, and any other actual CYD staking exit paths retained in this system; no public sequencer collateral at launch",
+        "assessment": "once at actual collateral payout, on gross recoverable CYD after any slashing; no charge on deposit, queued withdrawal, internal balance reclassification or ordinary CYD transfer",
+        "accounting": "gross principal discharged; fee sent directly to MegaFreezer, remainder to entitled recipient; preserve native stake, slash and claim accounting",
+        "exemptions": "none specified for bonded CYD; wCYDx withdrawal whitelist applies only to wCYDx",
+        "status": "user-confirmed design; implementation and qualification pending",
+        "launchScope": "Preserve approved 0.5% policy; activation of actual freezer-directed payout is deferred. No substitute destination or change in rate authorized."
+      }
+    },
+    "executionFee": {
+      "initialMinimumGwei": "3000",
+      "initialMinimumWeiPerGas": "3000000000000",
+      "currency": "CYD",
+      "ownerAdjustable": true,
+      "treasuryRevenue": "35% of net execution revenue",
+      "treasuryAddress": null,
+      "infrastructureFeeAllocation": null,
+      "parentDataFee": "separate dynamic cost recovery",
+      "economicModel": {
+        "fdvUsd": "10000000",
+        "tokenPriceUsd": "0.01",
+        "status": "illustrative only"
+      },
+      "status": "Actual CYD net execution-fee routing, unused-gas accounting, exact 35/35/10/20 distribution and canonical withdrawal initiation passed. Canonical receipt previously qualified on fixture gas token. Fresh CYD rollup finalization blocked by validator genesis log lookup mismatch in run 46181674503; actual CYD parent receipt unverified.",
+      "allocationBps": {
+        "treasury": 3500,
+        "permanentFreezer": 3500,
+        "operationalCosts": 1000,
+        "sequencerRewards": 2000
+      },
+      "operationalCostsAddress": null,
+      "distributionMechanism": "Configure both native ArbOS network and infrastructure execution-fee accounts to the same pinned upstream RewardDistributor; preserve separate dynamic parent-data-cost reimbursement. Settle the 35% freezer allocation via canonical native withdrawal to parent MegaFreezer using existing NativeFeeFreezerSettlement. No election-dependent patches. Production recipients remain unconfigured.",
+      "sequencerRewardBps": 2000,
+      "permanentFreezerRevenue": "35% of net execution revenue",
+      "sequencerRewardRecipient": null,
+      "implementation": {
+        "distributor": {
+          "repository": "https://github.com/OffchainLabs/fund-distribution-contracts",
+          "commit": "9d5714b6dffb52cc3c9981aa7e74c2a91f213348",
+          "path": "src/RewardDistributor.sol",
+          "compiler": "0.8.16",
+          "evmVersion": "london",
+          "openZeppelin": "v4.7.3",
+          "runtimeBytes": 5747,
+          "creationBytes": 7439
+        },
+        "freezerSettlement": {
+          "path": "contracts/src/PermanentFreezer.sol",
+          "contract": "NativeFeeFreezerSettlement",
+          "compiler": "0.8.25",
+          "evmVersion": "cancun",
+          "runtimeBytes": 424,
+          "creationBytes": 593
+        },
+        "qualification": {
+          "runId": 46157484916,
+          "artifactId": 15267993930,
+          "sourceCommit": "a4b987e04315b91c498bdb0a754e3a3e0463ad98",
+          "compilation": "passed",
+          "runtime": "failed",
+          "failure": "Local fixture's administrative assertion failed before fee allocation; no accepted end-to-end evidence",
+          "status": "historical failure superseded for actual execution-fee routing by run 46181345060"
+        },
+        "payoutQualification": {
+          "runId": 46164790829,
+          "artifactId": 15271735574,
+          "sourceCommit": "d4ddc367e30042d38f5b5c13c08354dfaf93f3a0",
+          "fixture": "bridge/patches/native-fee-payout-v1.patch",
+          "artifactSha256": "10db5d24928b9c222a5607bf04d3e528659f38caa10a238a9af25a7cffde5200",
+          "status": "passed",
+          "funded": "1000000000000009999",
+          "allocations": [
+            "350000000000000000",
+            "350000000000000000",
+            "100000000000000000",
+            "200000000000000000"
+          ],
+          "retainedRemainder": "9999",
+          "finalizedParentFrozen": "350000000000000000",
+          "limitations": "Explicitly funded native balance, not accrued execution fees. Disposable test gas token, FreezerCustody base, not production MegaFreezer. Real fee-account configuration and refund accounting remain unqualified."
+        },
+        "actualCydRuntimeQualification": {
+          "status": "passed",
+          "runId": 46181345060,
+          "jobId": 141091373324,
+          "artifactId": 15277987553,
+          "artifactSha256": "d185bd817a780444ddf9b62a473c6b0b81d51184611f1d1dafc0c1f7956b9139",
+          "sourceCommit": "f8863e92177ae9179d63bac1a8de0367c199a9f3",
+          "parentChainId": 412346,
+          "childChainId": 333334,
+          "gasUsed": "22808",
+          "senderFee": "2280800000000",
+          "parentDataFee": "180800000000",
+          "netExecutionFee": "2100000000000",
+          "allocations": [
+            "2235240000000",
+            "2235240000000",
+            "638640000000",
+            "1277280000000"
+          ],
+          "retainedBalance": "15274900000000",
+          "transferHash": "0xd02cb24a60037a3ef67140823163abcbcd67a2c295b2e9425b3aefc92f842c23",
+          "distributionHash": "0x06aaf4c082de0d74493b63b0db2bef3258bb88c02a86d9e02404a1790365d524",
+          "settlementHash": "0x08d9b1344f34f370e1b39e7aad81791611f5e6c1d9ec388e106fe6ab1520a67e",
+          "parentBalanceBeforeFinalization": "0",
+          "scope": "Both execution-fee account readbacks, actual CYD transaction with unused gas, exact execution-fee accrual excluding parent charge, exact weighted distribution, zero transit balance and no early parent credit. Retained balance includes execution fees of distribution transaction.",
+          "limitations": "Disposable local actual CYD; not production addresses, arbitrary refund cases or finalized actual CYD parent receipt."
+        },
+        "actualCydFinalizationQualification": {
+          "runId": 46181674503,
+          "jobId": 141092410645,
+          "artifactId": 15277719895,
+          "artifactSha256": "786da5215e9dd1ab4c544495f7b023fb6b7a9b3d193f66620a0c1883f93d8b56",
+          "sourceCommit": "0e688c31643fcfcbf14931d52c2e7067e11e9d1b",
+          "status": "failed at validator confirmation; prior routing evidence remains accepted",
+          "error": "No confirmed assertion containing the fee withdrawal",
+          "validatorDiagnostic": "staker: error checking latest agreed: error getting latest agreed: block range extends beyond current head block",
+          "queriedBlock": 1053,
+          "deploymentReceiptBlock": 213,
+          "diagnosis": "Pinned Nitro v3.12.4 assertion_chain.go readAssertionCreationInfo uses rollupDeploymentBlock for zero-hash genesis; pinned nitro-contracts v3.2.0 RollupAdminLogic sets this to block.number, not the Arbitrum parent L2 block coordinate. Observed query mismatch is consistent with this source path. Confirm root and correct validator genesis lookup in validator integration; no forced assertion confirmation, production change or new gate.",
+          "sourceReferences": [
+            "https://github.com/OffchainLabs/nitro/blob/v3.12.4/bold/protocol/sol/assertion_chain.go",
+            "https://github.com/OffchainLabs/nitro-contracts/blob/v3.2.0/src/rollup/RollupAdminLogic.sol"
+          ],
+          "recovery": "Restore proven actual CYD fee-runtime workflow; failed finalization fixture preserved at sourceCommit, diagnostics retained. Actual CYD parent receipt remains a dependency of validator/full-stack qualification.",
+          "launchDependency": false
+        }
+      },
+      "launchScope": "Actual local CYD fee routing and distribution evidence accepted. Production revenue allocation and freezer-dependent payout/settlement activation deferred until after deployment. Keep 35/35/10/20 and separate parent-data reimbursement; no temporary recipient selected. Parent treasury destination designated as the Safe on Arbitrum One; actual child distributor and settlement routes remain deferred. Do not assume parent Safe exists on child.",
+      "treasuryParentRecipient": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+      "treasuryParentRecipientChainId": 42161
+    },
+    "implementationPlan": {
+      "CYD": "standard OpenZeppelin capped mintable ERC-20",
+      "wCYD": "canonical WETH9 fork; metadata changes only",
+      "wCYDx": "reuse existing XToken and its single feeRecipient configured to local freezer; cap transfer tax and burn at 0.125% each; total withdrawal fee capped at 3.5%, fixed equal burn/transfer split and current share-holder wallet whitelist; preserve existing request fee path and actual redemption burns",
+      "feeTokenPricer": "pinned upstream Arbitrum owner-adjustable pricer",
+      "status": "Actual CYD genesis, native deposit and transfer, published batch, independent reconstruction, adjustable parent reimbursement, net execution-fee accrual and 35/35/10/20 payout locally qualified. Actual freezer settlement, revenue allocation and cross-chain reporting are post-deployment, not launch prerequisites. Core validator and production chain configuration remain in scope.",
+      "permanentFreezer": "local immutable custody and home MegaFreezer reporting; reuse LayerZero V2 OApp messaging and canonical ERC4626 conversions; no duplicate ledger",
+      "validatorBond": "reuse pinned BoLD stake accounting with mandatory 0.5% actual CYD payout fee for validator/assertion and refundable challenge bonds",
+      "buyAndFreeze": "reuse existing revenue collection and swap mechanisms where compatible; purchase CYD before irrevocable delivery to freezer; preserve underlying custody and actual LayerZero costs"
+    },
+    "permanentFreezer": {
+      "chainId": 42161,
+      "address": null,
+      "asset": "parent CYD",
+      "allocationBps": 3500,
+      "feeBase": "net canonical execution fees; separate parent-data-cost recovery",
+      "custody": "non-upgradeable immutable asset custody; no token/native balance outflow authority; narrowly scoped reporting and oracle configuration; caller-funded messages only",
+      "record": "actual balances of approved CYD representations and outstanding frozen vault shares; immutable token Transfer history and authenticated cross-chain report history; no duplicated local balance counter",
+      "settlement": "native child withdrawal to parent freezer; count only actually settled parent CYD; batching cadence pending",
+      "supplyStats": {
+        "maxSupply": "CYD.cap()",
+        "issuedSupply": "CYD.totalSupply()",
+        "frozenSupply": "global CYD-equivalent: local irrevocable CYD balances plus nonoverlapping authenticated remote CYD balances plus gross CYD backing of permanently held vault shares, counted exactly once",
+        "effectiveSupply": "canonical CYD.totalSupply() minus global frozen CYD-equivalent; report unavailable/inconsistent if coverage or accounting invalid; remote values as of last accepted snapshots",
+        "circulatingSupply": "not independently established; effective supply excludes freezer only",
+        "priceUsd": "home configurable zero-argument USD oracle as specified in v27; use one quote for global valuation",
+        "marketCap": "effectiveSupply * USD price; explicitly label effective-supply valuation, not independently verified circulating market capitalization",
+        "fdv": "maxSupply * USD price",
+        "effectiveMaxSupply": "CYD.cap() minus global frozen CYD-equivalent",
+        "freezeAdjustedFdv": "effectiveMaxSupply * USD price (optional labeled supplemental metric)",
+        "priceSource": null,
+        "priceTimestamp": "oracle observation timestamp unavailable for scalar-only getter; optionally expose read-time timestamp explicitly labeled as such, not oracle observation time",
+        "unavailablePrice": "return explicit unavailable status; supply reads remain usable",
+        "oracleConfiguration": {
+          "configurable": true,
+          "initialOracleAddress": null,
+          "initialState": "unset; configure after launch when a suitable price source exists",
+          "authority": "0x47623C62f281807D615eeb4A2CEee9d97F9D3C49",
+          "scope": "configure target address, zero-argument selector and source decimal precision only; no authority over frozen CYD",
+          "readMode": "EVM staticcall to configured target with selector alone; no value, state changes or delegatecall",
+          "quoteCurrency": "USD",
+          "priceDecimals": "administrator specifies source decimals at configuration; normalize output to 18 decimals USD",
+          "availability": "unset, revert, empty or incompatible return, zero or invalid normalized price => unavailable; independent supply reads remain usable",
+          "changeRecord": "emit event on target, selector or decimals change",
+          "initialFunctionSelector": null,
+          "callData": "exactly four-byte configurable function selector; no ABI-encoded arguments",
+          "targetPolicy": "any configured contract on parent chain; no prescribed oracle interface or function name",
+          "returnFormat": "single positive ABI-encoded integer price in configured quote units; decode a 32-byte scalar; incompatible return formats unavailable",
+          "sourceDecimals": null,
+          "freshness": "source is responsible for freshness; a plain scalar getter has no verifiable observation timestamp"
+        }
+      },
+      "status": "v35 includes cross-chain arbitrage-oriented liquidity network revenue direction; implementation pending",
+      "crossChain": {
+        "homeChainId": 42161,
+        "homeRole": "MegaFreezer; canonical supply and aggregate reporting",
+        "localRole": "permanent custody on each supported CYD bridge destination; also hold permanently frozen vault shares",
+        "chainScope": "all supported CYD bridge destinations; actual networks and token mappings pending",
+        "messaging": "LayerZero V2 OApp messages; no asset transfer in reports",
+        "upstream": {
+          "repository": "https://github.com/LayerZero-Labs/LayerZero-v2",
+          "referenceCommit": "9c741e7f9790639537b1710a203bcdfd73b0b9ac",
+          "paths": [
+            "packages/layerzero-v2/evm/oapp/contracts/oapp/OAppReceiver.sol",
+            "packages/layerzero-v2/evm/oapp/contracts/oapp/OAppSender.sol",
+            "packages/layerzero-v2/evm/oapp/contracts/oapp/OAppCore.sol"
+          ],
+          "status": "Home EndpointV2 verified on Arbitrum One; child endpoint, peers, DVN, finality and fees remain pending."
+        },
+        "report": "permissionless caller-funded absolute balance snapshots, not additive deltas; read actual approved balances and backing conversion at source; include source observation block/time and ordering; no caller-supplied balances",
+        "aggregation": "latest authenticated snapshot per registered source/asset scope; reject stale/replayed updates; replace old values, never sum repeated reports; report age and coverage; distinguish native withdrawal in flight",
+        "accounting": "canonical parent CYD issued supply only; do not count bridge escrow or vault backing twice; normalize units and canonical asset mapping; bridged shares use actual canonical backing PPS, not independent local price; no counting unsupported/unbacked representations",
+        "refresh": "permissionless quote/send as needed; refresh PPS even with unchanged frozen share balances; no claim of live cross-chain value between reports",
+        "security": "authenticate endpoint and registered OApp peer; verify finality/DVN configuration; messaging administration affects reporting only; never approve or release frozen assets; caller funds message fee and refunds go to caller",
+        "curveYieldChild": "No supported LayerZero endpoint for chain 7333 verified. Retain required LayerZero reporting and canonical native fee settlement; do not count unverified child reports or substitute an unapproved transport.",
+        "addresses": null,
+        "homeEndpoint": {
+          "chainId": 42161,
+          "eid": 30110,
+          "address": "0x1a44076050125825900e736c501f859c50fE728c",
+          "contractName": "EndpointV2",
+          "codeHash": "0xab987ace8dc096407e8073f5fa459238326e8501775b320dc285d81b59e48721",
+          "nativeToken": "0x0000000000000000000000000000000000000000",
+          "feeCurrency": "ETH",
+          "verification": "Verified deployed source and ABI; eid() and nativeToken() confirmed by Arbitrum One read calls on 2026-11-28.",
+          "source": "https://docs.arbitrum.io/third-party-docs/LayerZero/layerzero"
+        },
+        "childEndpoint": {
+          "chainId": 7333,
+          "eid": null,
+          "address": null,
+          "status": "Not listed in LayerZero supported-chain directory; chain not deployed. Requires a supported endpoint and configured messaging pathway before reports can be accepted.",
+          "source": "https://docs.layerzero.network/v2/deployments/chains/arbitrum"
+        },
+        "launchScope": "Post-deployment; endpoints and reporting routes not yet available."
+      },
+      "vaultShares": {
+        "asset": "wCYDx and canonical backed representations",
+        "custody": "all transfer-tax shares and transferred half of withdrawal fee go to the same feeRecipient configured to the local permanent freezer",
+        "valuation": "gross convertToAssets(frozenShares) in canonical CYD units; normalize bridged share denominations and avoid double counting",
+        "transferTax": "reuse existing shared feeRecipient for transfer-tax shares via untaxed internal accounting transfer",
+        "transferBurn": "preserve actual destruction of transfer-burn shares; underlying retained increases PPS",
+        "withdrawBurn": "preserve actual extra share destruction for burn half of combined withdrawal fee; ordinary redemption shares still destroyed",
+        "withdrawTax": "one total fee capped at 3.5%; actual burn half and transferred half to the same feeRecipient as transfer tax; whitelist waives both",
+        "requestFee": "existing native exemption request fee uses same shared feeRecipient; no new recipient",
+        "pps": "true fee burns decrease outstanding supply without equivalent underlying withdrawal; permanently frozen transfer-tax shares participate in resulting PPS appreciation, as well as other legitimate yield or donations; losses may reduce underlying equivalent",
+        "status": "Existing wCYDx share and native fee custody passed local Nitro integration in run 46159501826; production OApp reporting remains pending."
+      },
+      "unstakingFeeReceipts": "100% of all 0.5% CYD unstaking fees, directly held on parent and counted in existing actual CYD balance",
+      "buyAndFreeze": {
+        "sources": [
+          "realized protocol-owned vault revenue",
+          "net protocol-owned LayerZero asset bridging fee revenue"
+        ],
+        "allocationBps": {
+          "vaultRevenue": null,
+          "bridgeFeeRevenue": null
+        },
+        "bridgeFeeRate": null,
+        "scope": "revenue only; preserve depositor principal, depositor-owned yield, liabilities and actual messaging/bridge cost recovery",
+        "flow": "collect eligible revenue outside permanent custody, use it to purchase canonical CYD or verified backed CYD representation, then send acquired CYD directly to applicable permanent freezer; already-denominated CYD can be frozen directly",
+        "execution": "reuse existing treasury/harvest/swap routing where compatible; source, routes, slippage and cadence pending; no new spending authority or freezer outflow",
+        "accounting": "count only actual irrevocably delivered CYD, not revenue held, swap notional, pending bridge messages or duplicate backing",
+        "status": "Post-deployment by user directive; swap routes not yet available."
+      },
+      "liquidityNetwork": {
+        "scope": "wCYDx liquidity networks on every chain supported by the CurveYield stack, subject to actual deployments and compatible bridging",
+        "objective": "optimize organic arbitrage volume and economically productive liquidity; capture protocol-owned swap fee income and realized appreciation/yield from paired tokens and yield-bearing vault positions",
+        "valueAccrual": "route eligible realized protocol-owned returns to existing buy-and-freeze or wCYDx backing as applicable; precise allocation and routing not selected",
+        "preserve": "wCYDx remains backed by wCYD; no automatic attribution of external LP earnings to vault PPS without actual backing transfer; no double-counting existing vault revenue or unrealized gains; preserve LP ownership, principal, liabilities and loss accounting",
+        "status": "user-stated expansion direction; pool types, assets, allocations, fee routes, strategies, risk parameters and implementation not specified"
+      },
+      "nativeSettlementQualification": {
+        "runId": 46160902848,
+        "artifactId": 15270080804,
+        "sourceCommit": "2f93f39fbdb84192d5f7b9f52b3347e25bd338c9",
+        "fixturePatch": "bridge/patches/ybb-litro-fixture-v6.patch",
+        "status": "passed",
+        "runtimeBytes": 424,
+        "creationBytes": 593,
+        "finalizedTokenBalance": "200000000000000000",
+        "verified": "Multiple native receipts, permissionless canonical withdrawal, zero transit balance, no premature parent custody accounting, exact finalized ERC20 receipt and empty settlement rejection on disposable Nitro L3.",
+        "limitations": "Test gas token and FreezerCustody base; not production CYD, full MegaFreezer, LayerZero reporting or 35/35/10/20 fee allocation."
+      },
+      "launchScope": "Post-deployment: actual freezer deployment, settlement and cross-chain reporting. Existing code and evidence preserved."
+    }
+  },
+  "contractPackage": {
+    "version": 2,
+    "fileName": "CurveYield_Chain_Contract_Package_v2.zip",
+    "sha256": "27a7443584f04c31ef033d4dc168913c9da2421f5adb356e8f303cdb9b0d4fd7",
+    "bytes": 7530404,
+    "entries": 396,
+    "bridgeJsonFiles": 380,
+    "sourceArtifactIds": [
+      15252893335,
+      15260421376,
+      15259442966,
+      15260463685,
+      15270197024,
+      15270080804,
+      15267993930,
+      15266559898,
+      15269793275
+    ],
+    "status": "Locally assembled and verified; production-profile pricer recovered. Actual CYD routing/payout qualified in 46181345060; integrated functional native Nitro rollout qualified in 46269331363 and accepted by owner. Production installation remains pending.",
+    "preservation": {
+      "version": 1,
+      "fileName": "CurveYield_Chain_Accepted_Artifact_Archive_v1.zip",
+      "sizeBytes": 74604669,
+      "sha256": "66117675230aa3ae8e01d44a6c5a9708a3883a3ad6d8d004324fa89905f0e924",
+      "archiveCount": 21,
+      "originalPackageSourceCount": 9,
+      "storage": "Private account Library; folder CurveYield-Chain. Search by exact fileName; do not publish private archive or logs in public repository.",
+      "verification": "Each downloaded original ZIP matched authoritative GitHub digest and passed ZIP CRC inspection; exact production pricer JSON matched recorded hash; uploaded persistent copy materialized again and matched outer SHA-256.",
+      "historicalCombinedZip": "Not identical to previously assembled package v2; all nine original source ZIPs preserved byte-for-byte. No reconstruction or recompilation necessary.",
+      "coreTokenPath": "original-artifacts/phase1-tokens-46119355442.zip",
+      "corePricerPath": "original-artifacts/phase1-pricer-46162954936.zip",
+      "preflightPath": "original-artifacts/mainnet-artifact-preflight-46238341085.zip",
+      "manifestPath": "artifact-manifest-v1.json",
+      "observedDate": "2026-11-29"
+    }
+  },
+  "infrastructure": {
+    "qualification": {
+      "customGasIdle": {
+        "runId": 46164364772,
+        "artifactId": 15271645307,
+        "sourceCommit": "f985a364d643a8f028fc5daa4411899dfcd8ec2a",
+        "artifactSha256": "a7fd4835529032daab838100d2b93dbada5e749bf48219f4b19b148f87c4836c",
+        "variant": "l3-custom-18",
+        "nitro": "v3.12.4+960ca0a-20261110T061047Z",
+        "imageDigest": "sha256:2bb22b83cfbccce3144dbb5aa6972e1f81ad85852886a1dbb8a8ad0a8a007725",
+        "chainId": 333333,
+        "samples": 13,
+        "elapsedSeconds": 133,
+        "rssKiB": {
+          "min": 114004,
+          "max": 118388
+        },
+        "pssKiB": {
+          "min": 77772,
+          "max": 82096
+        },
+        "cpuTicks": {
+          "first": 68,
+          "last": 983,
+          "ticksPerSecond": 100
+        },
+        "averageVcpu": 0.0688,
+        "childDirectory": "284 MiB (du -sh)",
+        "wholeContainerMiB": {
+          "min": 315.1,
+          "max": 404.3
+        },
+        "swapKiB": 0,
+        "oomKilled": false,
+        "allSampledBlockNumbers": 21,
+        "status": "passed",
+        "limitations": "Idle disposable Litro snapshot, development validation shortcuts, no actual production CYD, load, full BoLD validation, per-child cgroup limits or public parent RPC qualified. No production sizing claim."
+      },
+      "cydGenesis": {
+        "runId": 46169239831,
+        "artifactId": 15273101910,
+        "sourceCommit": "faf7cc274edc3e6f60538f20b7cb28f1fbdd98d6",
+        "artifactSha256": "cd787372ec64b49c89d70ae472de9aec2b58beae708a9185429097dc8ab9a366",
+        "status": "passed",
+        "parentChainId": 412346,
+        "childChainId": 333334,
+        "arbOSVersion": 51,
+        "wasmModuleRoot": "0xc2c02df561d4afaf9a1d6785f70098ec3874765c638e3cb6dbe8d3c83333e14c",
+        "rollup": "0xC78779e3dEDe58ab440E58A29aBd0227e59d3358",
+        "bridge": "0x2FD044e9aBEA203dB9564cC50b01f71C1eA22bf4",
+        "inbox": "0xCf0872E50bb516ca211E5F0D756E1aB2154326dE",
+        "sequencerInbox": "0x8F8FFAB84231a1d8987f8f48fcceF4A2A8e875EC",
+        "nativeToken": "0xF79efDEb88f85A10d48AE8Dc7fc59C696e815E0F",
+        "stakeToken": "0xF79efDEb88f85A10d48AE8Dc7fc59C696e815E0F",
+        "feeTokenPricer": "0xE8d67EEecb40fee0020Dc3A1295e7F1A7c9B4d93",
+        "deploymentTransactionHash": "0xb9588f5a82afa94dd48fc09d16085b230c55e6c941d84fab45464742a65ddb79",
+        "cydDeploymentHash": "0x7875c33c6a443dce06a11be2b6b464addd29b45d24d05c7a05e8809e0aa8e0d1",
+        "pricerDeploymentHash": "0xc6d36840de2fd7d9ccd37221cc40a61e562f6612dff12f121843ae18a8636c2f",
+        "testRate": "1000000000000000000",
+        "limitations": "Disposable parent state; no running child or persistent RPC. Upstream unmodified BoLD templates, not custom payout-fee variants. No production parameters or addresses assigned."
+      },
+      "cydNativeCredit": {
+        "runId": 46170140361,
+        "artifactId": 15272819538,
+        "sourceCommit": "10bbfe102b13a6362626c3d2d520f67fe3bca78a",
+        "artifactSha256": "f0b4bdeaca57d2acfbb141a8c5e13dbe603bdf7e1a36079feca78bf2c79569e5",
+        "status": "passed",
+        "childChainId": 333334,
+        "parentChainId": 412346,
+        "arbOSVersion": 51,
+        "childBlock": 10,
+        "depositTransactionHash": "0x98407a89321c450854d82a7f806d4c80e8d96d9ff1667259aee82428209d6f43",
+        "amount": "10000000000000000000",
+        "parentDebit": "10000000000000000000",
+        "bridgeCredit": "10000000000000000000",
+        "childCredit": "10000000000000000000",
+        "limitations": "Disposable local child startup and exact native CYD deposit. Configured 1s maximum block speed; sustained cadence not measured. Active validator, custom BoLD, independent replay, actual fee allocation and production deployment remain pending."
+      },
+      "cydReplay": {
+        "runId": 46170873147,
+        "jobId": 141058777551,
+        "artifactId": 15273143264,
+        "sourceCommit": "d2246df29febb71ea53a1356e42b1382c61cf423",
+        "artifactSha256": "244632fd4c7906d7bd95aa4a9f927156048e122ba9f0c05c239b29f281578430",
+        "status": "passed",
+        "childChainId": 333334,
+        "parentChainId": 412346,
+        "hash": "0x833b5f7f3afef2dc572ccbbd756ad656ee78f0884bf08d74ed5f73719bec5869",
+        "blockNumber": 11,
+        "blockHash": "0xdead6d471fd8d8c100c5f0c3990ec90417b0050d035f7777ac1ff30c728f6d1e",
+        "stateRoot": "0x145a8171d0c9cada58f433c72aabb35972fe6b8248da911f4f82fe4540560e9b",
+        "receiptsRoot": "0xa6a947a0ecaa3a6da9a204695ba5495338c01a79ceb1b24f78e5661da04e31f8",
+        "transactionsRoot": "0xb63b45719105a6114651a85542fa628b35e4ce18cc7a5bd4143b944d5ba39ca9",
+        "value": "100000000000000000",
+        "fee": "2292000000000",
+        "gasUsed": "22920",
+        "recipientBalance": "100000000000000000",
+        "senderBalance": "9899997708000000000",
+        "batch": "2",
+        "independentReplay": true,
+        "matchingRoots": true,
+        "matchingBalances": true,
+        "matchingReceipt": true,
+        "limitations": "Disposable local actual CYD rollup with upstream unmodified BoLD, validator disabled. One published native transfer independently reconstructed; no active validator, sustained load, production fee settlement or public deployment qualified."
+      }
+    },
+    "hosting": {
+      "status": "Owner selected continuing alternating workflow nodes during mainnet deployment; permanent host remains unselected and unprovisioned.",
+      "constraints": "Persistent database and continuous node availability required; do not assume free sleeping or ephemeral services suffice.",
+      "upstreamGuidance": {
+        "source": "https://docs.arbitrum.io/run-a-node/start-here",
+        "generalFullNodeMinimumRamGiB": 64,
+        "generalFullNodeMinimumCpuCores": 8,
+        "storage": "locally attached NVMe recommended; capacity depends on chain and traffic",
+        "note": "Generic full-node guidance, not a measured minimum for CurveYield's low-volume L3."
+      },
+      "screenedFreeServices": [
+        {
+          "provider": "Render",
+          "status": "Not suitable for persistent always-on node at free tier",
+          "source": "https://render.com/docs/free",
+          "reason": "Free services spin down and cannot attach persistent disk."
+        },
+        {
+          "provider": "Koyeb",
+          "status": "Not suitable for persistent always-on node at free tier",
+          "source": "https://www.koyeb.com/docs/reference/volumes",
+          "reason": "Free instances cannot attach persistent volumes and scale down to zero."
+        }
+      ],
+      "productionRuntime": {
+        "overlay": "node/mainnet-private-v2.json",
+        "deployment": "docs/production-infrastructure-v4.md",
+        "image": "offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d10f0cd8df9fc2180ba790583f0c35d89302d954218017",
+        "parentChainId": 42161,
+        "childChainId": 7333,
+        "host": null,
+        "chainInfo": null,
+        "publicRpcOrigin": null,
+        "validatorSigner": "0x456AB1627d36eACbD4B4b31e385281EE4f1aeA45",
+        "batchPosterSigner": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+        "status": "Replacement validator assigned; credential verification and patched binary build pending; runtime not qualified.",
+        "githubProductionSigner": {
+          "address": "0x67117d7fe6e8b22c5f13c658a8e3c8affeb8b321",
+          "secretName": "NODE_PRODUCTION_SIGNER",
+          "repository": "curveyield3/CurveYield-Chain"
+        },
+        "workflow": ".github/workflows/nitro-testnet-handoff.yml",
+        "profile": "mainnet-startup",
+        "handoffScript": "node/mainnet-handoff-v3.py",
+        "validatorSignerSecret": "VALIDATOR_SIGNER",
+        "parentRouter": "docs/parent-rpc-v2.yaml",
+        "childDeploymentRpcFeeCapCyd": "1000",
+        "validatorGenesisFix": {
+          "upstreamCommit": "960ca0aa66b3c769a17f20e3bca6fab68f663f54",
+          "upstreamTag": "v3.12.4",
+          "patch": "sequencer/patches/nitro-genesis-lookup-v1.patch",
+          "affectedSources": [
+            "bold/protocol/sol/assertion_chain.go",
+            "staker/bold/bold_staker.go"
+          ],
+          "genesisScope": "Canonical empty FINISHED state as configured for chain 7333; noncanonical genesis is unsupported by this patch.",
+          "implementation": "Resolve zero sentinel to genesisAssertionHash() then use getAssertionCreationBlockForLogLookup() for the exact assertion hash. Both paths share the same resolver and exact event topic. Preserve all confirmation, challenge, validation and non-genesis semantics.",
+          "status": "Build succeeded, runtime --version provenance verified, archive and binary SHA-256 independently verified; actual mainnet genesis initialization pending.",
+          "artifact": {
+            "artifactId": 17698534228,
+            "artifactSha256": "5cbc9b61e44feca8cc31ac4124f63ea3523fbfa621cb28f0bb548177a817abbf",
+            "binarySha256": "a2f1080c943d5b95d5b169f24c44781d52970bc1830db88c1714be001b57754a",
+            "buildRunId": 51416934532,
+            "sourceCommit": "850154a4a8b8264ef963b055e64060c6695f97e8",
+            "patchSha256": "7c0671c117d8203f16f041b29db6be463d3290dce5565f5929f1d49ca87d2377",
+            "expiresAt": "2027-01-22T19:42:32Z",
+            "rpcRetryPatchSha256": "fa7d031acf031b45759c26528e9d361d75a2340382a5dfa68c6eda34d0965b7b"
+          },
+          "buildProfile": "mainnet-validator-build",
+          "runtimeBase": "offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d10f0cd8df9fc2180ba790583f0c35d89302d954218017",
+          "priorFailureRun": 46181674503
+        }
+      },
+      "initialStartup": {
+        "mode": "bounded real-chain development and startup testing",
+        "provider": "GitHub Actions hosted runners",
+        "workflow": ".github/workflows/nitro-testnet-handoff.yml",
+        "nodes": "each workflow runs a separate Nitro node and database; overlapping replacement starts before current job ends",
+        "handover": "One active sequencer and exclusive batch-poster/validator signing at a time; successor verifies the published checkpoint; slot B additionally restores slot A clean unpublished database snapshot before reopening RPC",
+        "termination": "Each run dispatches the alternate slot at minute 270. Close RPC, cleanly stop and archive the database before release; slot A transfers unpublished state without publication; slot B drains newly accumulated blocks to Arbitrum before canonical handover. No empty batch when there are no new blocks. Permanent hosting is separate.",
+        "jobLimitHours": 6,
+        "permanentHostingRequiredBeforeInitialTest": false,
+        "status": "Owner-authorized restart after cancellation; 5 billion RPC gas cap; no forced batch; verify live recovery.",
+        "terms": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features",
+        "timing": {
+          "clock": "elapsed time from start of each running workflow job, including node initialization; monotonic elapsed time",
+          "successorDispatchMinutes": 270,
+          "handoverTargetMinutes": 300,
+          "targetHandoverWindowMinutes": 30,
+          "hostedJobLimitMinutes": 360,
+          "lateHandover": "Continue synchronization and incumbent operation if the 30-minute target is missed, within the hosted job's actual runtime limit. Do not terminate the campaign merely for missing the target. Transfer authority once synchronization and safe handover are established. If the incumbent must exit before readiness, keep the successor syncing, resume once ready and record interruption; no simultaneous active signing.",
+          "measure": [
+            "dispatch-to-runner-start queue delay",
+            "node startup duration",
+            "canonical synchronization duration",
+            "time from dispatch to completed handover",
+            "any service interruption"
+          ],
+          "adjustment": "Use measured real-chain synchronization and handover times to determine future dispatch lead time; 30 minutes is an initial target, not a cutoff."
+        },
+        "testnetEvidence": {
+          "campaign": "4618771003207",
+          "nodeA": 46208596824,
+          "nodeB": 46209362607,
+          "driver": 46208615807,
+          "status": "Passed finite live testnet handoff; no permanent host.",
+          "source": "https://github.com/curveyield3/Contract-Automation/blob/handoff-evidence-4618771003207/handoff-evidence/handoff-result.json",
+          "evidence": {
+            "chainId": 7733,
+            "first": {
+              "activeSeconds": 302.46588988599996,
+              "block": {
+                "hash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                "number": 7,
+                "receiptsRoot": "0x0dcbfd2cbaef72de78cee2edb657c6c646e205257f96b5cf32bdfa6c7c778305",
+                "stateRoot": "0x3f512ff0bc0394665562485a54d04d11b85c87d1516653825ec7188915fddf81",
+                "transactionsRoot": "0xb2f0bf2e03020a03774bf7871fbd0e943ecf197ad90f89c8229975ca594f45e0"
+              },
+              "dispatchEpoch": 1795914210.0234203,
+              "epoch": 1795914211.0239532,
+              "nonce": 1,
+              "parentPublication": {
+                "batchIndex": 4,
+                "blockNumber": 333539210,
+                "transactionHash": "0xcf3f58189a5caa8d0bf00a1513f9bf4e0f6b298bb0a39f5e420b475f5bf1edb1"
+              },
+              "receipt": {
+                "blockHash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                "blockNumber": "0x7",
+                "contractAddress": null,
+                "cumulativeGasUsed": "0x80d2",
+                "effectiveGasPrice": "0x5f5e100",
+                "from": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                "gasUsed": "0x80d2",
+                "gasUsedForL1": "0x2eca",
+                "l1BlockNumber": "0xbaab4d",
+                "logs": [],
+                "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "status": "0x1",
+                "to": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                "transactionHash": "0x9a37e36c6f5703ceabe8ea588eaade1502334b9c4fa3de50300c746d93e7eab4",
+                "transactionIndex": "0x1",
+                "type": "0x0"
+              },
+              "run": "46208596824",
+              "sender": "0x5851d71f0FC0fe3376d62ED65744cB89539c764E",
+              "stage": 1
+            },
+            "passed": true,
+            "promotion": {
+              "dispatchToPromotionSeconds": 178.65122938156128,
+              "epoch": 1795914388.6746488,
+              "finalHead": {
+                "hash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                "number": 7,
+                "receiptsRoot": "0x0dcbfd2cbaef72de78cee2edb657c6c646e205257f96b5cf32bdfa6c7c778305",
+                "stateRoot": "0x3f512ff0bc0394665562485a54d04d11b85c87d1516653825ec7188915fddf81",
+                "transactionsRoot": "0xb2f0bf2e03020a03774bf7871fbd0e943ecf197ad90f89c8229975ca594f45e0"
+              },
+              "predecessor": "46208596824",
+              "releaseToPromotionSeconds": 20.920429229736328,
+              "run": "46209362607"
+            },
+            "release": {
+              "checkpoint": {
+                "activeSeconds": 302.46588988599996,
+                "block": {
+                  "hash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                  "number": 7,
+                  "receiptsRoot": "0x0dcbfd2cbaef72de78cee2edb657c6c646e205257f96b5cf32bdfa6c7c778305",
+                  "stateRoot": "0x3f512ff0bc0394665562485a54d04d11b85c87d1516653825ec7188915fddf81",
+                  "transactionsRoot": "0xb2f0bf2e03020a03774bf7871fbd0e943ecf197ad90f89c8229975ca594f45e0"
+                },
+                "dispatchEpoch": 1795914210.0234203,
+                "epoch": 1795914211.0239532,
+                "nonce": 1,
+                "parentPublication": {
+                  "batchIndex": 4,
+                  "blockNumber": 333539210,
+                  "transactionHash": "0xcf3f58189a5caa8d0bf00a1513f9bf4e0f6b298bb0a39f5e420b475f5bf1edb1"
+                },
+                "receipt": {
+                  "blockHash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                  "blockNumber": "0x7",
+                  "contractAddress": null,
+                  "cumulativeGasUsed": "0x80d2",
+                  "effectiveGasPrice": "0x5f5e100",
+                  "from": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                  "gasUsed": "0x80d2",
+                  "gasUsedForL1": "0x2eca",
+                  "l1BlockNumber": "0xbaab4d",
+                  "logs": [],
+                  "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                  "status": "0x1",
+                  "to": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                  "transactionHash": "0x9a37e36c6f5703ceabe8ea588eaade1502334b9c4fa3de50300c746d93e7eab4",
+                  "transactionIndex": "0x1",
+                  "type": "0x0"
+                },
+                "run": "46208596824",
+                "sender": "0x5851d71f0FC0fe3376d62ED65744cB89539c764E",
+                "stage": 1
+              },
+              "elapsedSeconds": 459.196338175,
+              "epoch": 1795914367.7542224,
+              "finalHead": {
+                "hash": "0xce37767100ea8e37d50284f9c6b2330c5bc7567cb8e9b355a89688bab8545e81",
+                "number": 7,
+                "receiptsRoot": "0x0dcbfd2cbaef72de78cee2edb657c6c646e205257f96b5cf32bdfa6c7c778305",
+                "stateRoot": "0x3f512ff0bc0394665562485a54d04d11b85c87d1516653825ec7188915fddf81",
+                "transactionsRoot": "0xb2f0bf2e03020a03774bf7871fbd0e943ecf197ad90f89c8229975ca594f45e0"
+              },
+              "run": "46208596824",
+              "stopped": true,
+              "successor": "46209362607"
+            },
+            "second": {
+              "activeSeconds": 243.117077265,
+              "block": {
+                "hash": "0xbccae17b9d4782c1d405a1afe8e4a620727f066c5913b5ebc631e920fb03a46e",
+                "number": 9,
+                "receiptsRoot": "0x64e8098cf37bf051fc813cfee7267956182b36ab4ac0242aea7dc1b083ee52da",
+                "stateRoot": "0x855ab462db90b31f6413e389a89c1d7739692dcda75b20e3e7c1f987df38ec29",
+                "transactionsRoot": "0x9b32fc2660e58dae9a1dff23dfa7fd7bf2c799edc5a834c1ee4f088c4490d0f7"
+              },
+              "dispatchEpoch": null,
+              "epoch": 1795914668.8851662,
+              "nonce": 2,
+              "parentPublication": {
+                "batchIndex": 5,
+                "blockNumber": 333540757,
+                "transactionHash": "0x4607378c84c015893d558326fe9957bb63bb3886f7b0b0bcd69e0ce34669f200"
+              },
+              "receipt": {
+                "blockHash": "0xbccae17b9d4782c1d405a1afe8e4a620727f066c5913b5ebc631e920fb03a46e",
+                "blockNumber": "0x9",
+                "contractAddress": null,
+                "cumulativeGasUsed": "0x80d9",
+                "effectiveGasPrice": "0x5f5e100",
+                "from": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                "gasUsed": "0x80d9",
+                "gasUsedForL1": "0x2ed1",
+                "l1BlockNumber": "0xbaab74",
+                "logs": [],
+                "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "status": "0x1",
+                "to": "0x5851d71f0fc0fe3376d62ed65744cb89539c764e",
+                "transactionHash": "0x71f99de06159cbc50c44d82b1152e6a14b45f1e10cc9243f0cb697328b7ef99e",
+                "transactionIndex": "0x1",
+                "type": "0x0"
+              },
+              "run": "46209362607",
+              "sender": "0x5851d71f0FC0fe3376d62ED65744cB89539c764E",
+              "stage": 2
+            }
+          }
+        }
+      }
+    },
+    "qualificationPolicy": "Owner accepts v37 successful integrated native Nitro simulation as functional launch baseline. No further disposable-parent, emulator repair, gas-comparison or public validator qualification as launch prerequisite. Verify actual production transactions and bounded private startup/handover. Preserve historical evidence and normal approvals/caps. Permanent hosting separate."
+  }
+}
