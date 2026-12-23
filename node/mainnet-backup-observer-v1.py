@@ -77,7 +77,7 @@ def main():
         h.runtime(False)
         h.mainnet_wait("Backup observer identity",h.identity,timeout=90)
         h.mainnet_wait("Backup exact snapshot checkpoint",lambda:h.snapshot_matches(manifest),timeout=60)
-        h.mainnet_wait("Backup full native parent synchronization",lambda:h.match(result["published"]),progress=True,timeout=180)
+        h.mainnet_wait("Backup full native parent synchronization",lambda:h.match(result["published"]),progress=True,timeout=90)
         journal=h.journal_module.Journal(h.CHILD,h.T,read_only=True,canonical_remote="https://github.com/curveyield3/CurveYield-Chain.git")
         journal.recover(verify_only=True,seconds=68)
         canonical=h.canonical()
