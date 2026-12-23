@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [arbitrum-rpc-efficiency-observer-20261223]
-    paths: ['.github/workflows/rpc-efficiency-observer-v1.yml']
+    paths: ['.github/workflows/rpc-efficiency-observer-v1.yml', 'node/mainnet-parent-rpc-v1.py']
 permissions:
   contents: read
   actions: read
