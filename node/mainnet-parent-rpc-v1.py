@@ -188,6 +188,16 @@ def qualified_public_read(name,request):
         f=params[0] if params and isinstance(params[0],dict) else {}
         a,b=f.get("fromBlock"),f.get("toBlock")
         if name=="tenderly-archive":return True
+        # Independent read-only capability recheck: official Arbitrum RPC
+        # returned actual logs for both known sparse parent filters, including
+        # a 50,000-block range. Keep the same filter and range restrictions.
+        if name=="official":
+            addresses=f.get("address")
+            if isinstance(addresses,str):addresses=[addresses]
+            allowed={"0xd5ad6ca18c956772bf98d20b46d662d0b410d765","0xc1066f2cd8d340456450224c5d46921b3fbe3cad"}
+            if not isinstance(addresses,list) or len(addresses)!=1 or not isinstance(addresses[0],str) or addresses[0].lower() not in allowed:return False
+            if not all(isinstance(x,str) and re.fullmatch(r"0x[0-9a-fA-F]+",x) for x in (a,b)):return False
+            return 1<=int(b,16)-int(a,16)+1<=50000
         if name=="thirdweb-public" and isinstance(a,str) and isinstance(b,str) and a.startswith("0x") and b.startswith("0x"):
             try:return 1<=int(b,16)-int(a,16)+1<=128
             except ValueError:return False

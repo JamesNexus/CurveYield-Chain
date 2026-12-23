@@ -1,0 +1,36 @@
+{
+  "official": [
+    {
+      "size": 128,
+      "count": 2,
+      "sha256": "94dad081aa18ef022757b2a164a3738753b86329ebc5d5e700bdf74ee29aa6b0"
+    },
+    {
+      "size": 1024,
+      "count": 2,
+      "sha256": "94dad081aa18ef022757b2a164a3738753b86329ebc5d5e700bdf74ee29aa6b0"
+    },
+    {
+      "size": 5000,
+      "count": 2,
+      "sha256": "94dad081aa18ef022757b2a164a3738753b86329ebc5d5e700bdf74ee29aa6b0"
+    },
+    {
+      "size": 50000,
+      "count": 2,
+      "sha256": "94dad081aa18ef022757b2a164a3738753b86329ebc5d5e700bdf74ee29aa6b0"
+    }
+  ],
+  "drpc-public": [
+    {
+      "size": 128,
+      "error": "HTTPError",
+      "http": 400
+    }
+  ],
+  "official_second_filter": {
+    "size": 50000,
+    "count": 1,
+    "sha256": "5be14e9b9ad1d760fb4d1ea3f1faf69edea7ae853290d58c2f5dd3c2bdb3c2ef"
+  }
+}
