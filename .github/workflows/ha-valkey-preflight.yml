@@ -21,7 +21,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check redis==5.2.1
       - name: Verify TLS and native transaction semantics using isolated test key
         env:
-          COORDINATOR_URL: ${{ secrets.MAINNET_COORDINATOR_REDIS_URL }}
+          COORDINATOR_URL: ${{ secrets.SEQUENCER_LIST }}
           COORDINATOR_CA: ${{ secrets.MAINNET_COORDINATOR_REDIS_CA }}
         run: |
           python - <<'PY'
@@ -30,7 +30,7 @@ jobs:
           import redis
           url=os.environ.get("COORDINATOR_URL","")
           if not url:
-              raise SystemExit("MAINNET_COORDINATOR_REDIS_URL is not configured")
+              raise SystemExit("SEQUENCER_LIST is not configured")
           if urlsplit(url).scheme != "rediss":
               raise SystemExit("Use a rediss:// TLS connection URI")
           key="curveyield:rehearsal:"+uuid.uuid4().hex
