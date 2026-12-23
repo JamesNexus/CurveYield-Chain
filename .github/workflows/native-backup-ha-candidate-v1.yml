@@ -1,0 +1,20 @@
+name: Native backup service dispatch registration
+on:
+  workflow_dispatch:
+    inputs:
+      persistent:
+        description: Run persistent backup slot on the authorized backup branch
+        type: boolean
+        default: false
+      retry_count:
+        description: Bounded consecutive recovery count
+        type: number
+        default: 0
+permissions:
+  contents: read
+jobs:
+  default-branch-guard:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Dispatch the approved backup branch instead."
