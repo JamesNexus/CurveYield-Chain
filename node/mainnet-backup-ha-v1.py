@@ -78,6 +78,7 @@ def discover_latest_own_snapshot():
             producer=h.bootstrap_api(f"repos/{SELF}/actions/runs/{run}")
             if (producer["status"]!="completed" or producer["conclusion"]!="success"
                 or producer["head_sha"]!=sha or producer["head_branch"]!="full-backup-ha-candidate-20261223"
+                or producer.get("path")!=".github/workflows/native-backup-ha-candidate-v1.yml"
                 or not h.compatible_snapshot_source(sha)):continue
             with tempfile.TemporaryDirectory(prefix="backup-qualified-",dir=h.T) as temp:
                 candidate=pathlib.Path(temp)/"archive";candidate.mkdir()
@@ -91,8 +92,14 @@ def discover_latest_own_snapshot():
                 (candidate/"qualification.json").unlink()
                 # Only the disposable runner's bootstrap archive is replaced;
                 # the existing running node database is never modified here.
-                shutil.rmtree(h.h.SNAP)
-                candidate.rename(h.h.SNAP)
+                previous=h.h.SNAP.with_name("handoff-snapshot-fallback")
+                if previous.exists():raise ValueError("Bootstrap rollback path already present")
+                h.h.SNAP.rename(previous)
+                try:candidate.rename(h.h.SNAP)
+                except OSError:
+                    previous.rename(h.h.SNAP)
+                    raise
+                shutil.rmtree(previous,ignore_errors=True)
                 print("Restored own qualified backup snapshot from run",run,"block",manifest["block"]["number"],flush=True)
                 return manifest,receipt
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError,SystemExit) as exc:
