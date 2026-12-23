@@ -592,12 +592,38 @@ class Router:
         self.cache_hits=0
         self.coalesced_reads=0
         self.parent_state_hits=0
+        self.log_range_completed=0
+        self.log_range_duplicates=0
+        self.log_range_fingerprints=set()
+        self.log_range_first=None
+        self.log_range_high=None
+        self.log_range_last=None
+        self.log_range_result_count=0
         self.parent_state=load_verified_parent_checkpoint()
         self.cv=threading.Condition()
         self.pool=cf.ThreadPoolExecutor(max_workers=len(self.endpoints))
         print("Parent RPC slot",SLOT,"endpoints",
               ", ".join(f"{p.name}:HTTP<={HTTP_RATE_PER_SLOT}/s,items<={p.calls}/s,batch<={min(p.batch,p.calls)}" for p in self.endpoints),flush=True)
         threading.Thread(target=self.schedule,daemon=True).start()
+
+    def record_log_progress(self,request,result):
+        # Only numeric range coverage and duplicate counts, never log data.
+        if request.get("method")!="eth_getLogs" or not isinstance(result,list):return
+        params=request.get("params") or []
+        f=params[0] if params and isinstance(params[0],dict) else {}
+        try:
+            a,b=int(f.get("fromBlock",""),16),int(f.get("toBlock",""),16)
+        except (TypeError,ValueError):return
+        if b<a:return
+        import hashlib
+        fingerprint=hashlib.sha256(json.dumps(f,sort_keys=True,separators=(",",":")).encode()).digest()
+        self.log_range_completed+=1
+        self.log_range_result_count+=len(result)
+        if fingerprint in self.log_range_fingerprints:self.log_range_duplicates+=1
+        elif len(self.log_range_fingerprints)<4096:self.log_range_fingerprints.add(fingerprint)
+        self.log_range_first=a if self.log_range_first is None else min(a,self.log_range_first)
+        self.log_range_high=b if self.log_range_high is None else max(b,self.log_range_high)
+        self.log_range_last=[a,b]
 
     def submit(self,requests):
         tasks=[Task(r) for r in requests]
@@ -735,7 +761,7 @@ class Router:
                 now=time.monotonic()
                 if now-self.last_summary>=60:
                     print("RPC_USAGE "+json.dumps([p.summary(now) for p in self.endpoints],separators=(",",":")),flush=True)
-                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"queue":len(self.pending)},separators=(",",":")),flush=True)
+                    print("RPC_OPTIMIZATION "+json.dumps({"cache_hits":self.cache_hits,"coalesced_reads":self.coalesced_reads,"parent_state_hits":self.parent_state_hits,"log_range_completed":self.log_range_completed,"log_range_duplicates":self.log_range_duplicates,"log_range_distinct_bounded":len(self.log_range_fingerprints),"log_range_first":self.log_range_first,"log_range_high":self.log_range_high,"log_range_last":self.log_range_last,"log_range_result_count":self.log_range_result_count,"queue":len(self.pending)},separators=(",",":")),flush=True)
                     self.last_summary=now
                 if not self.pending: continue
                 self.cv.wait(BATCH_WINDOW) # coalesce concurrent Nitro requests
@@ -908,6 +934,7 @@ class Router:
                 provider_rejected=(p.kind=="drpc" or (p.name=="drpc-public" and t.request["method"]!=WRITE)) and r is not None and (r.get("error") or {}).get("code") in (35,37,"37",38,40,46,48,51,29,13,1,2)
                 if r is not None and not quota_error(r) and not access_unavailable and not limited_item and not provider_rejected and not retryable(r):
                     if p.kind=="public" and t.request["method"]!=WRITE:record_public_outcome(p,t,r,False)
+                    if "result" in r:self.record_log_progress(t.request,r["result"])
                     t.finish(r)
                     continue
                 if p.kind=="public" and t.request["method"]!=WRITE:record_public_outcome(p,t,r,True)
