@@ -102,3 +102,51 @@ unplanned failure, including partitions and unstable returning primary. Report
 actual p50/p95/worst duration and failed cases, not aspirational times. A failed
 or ambiguous authority fence is never traded for a faster write cutover. Safe
 read-only availability is distinct from successful write authority transfer.
+
+
+## Native Nitro coordination and continuous RPC acceptance
+
+Operator clarification: uninterrupted RPC acceptance permits slightly more time
+for sequencer failover, but the active node transition must complete in less
+than 60 seconds. Continue aiming for a sub-10-second cutover and preserve the
+previous tighter RPC interruption target. Delayed inclusion and RPC
+unavailability must be recorded separately.
+
+Offchain Labs documents native Redis-backed high-availability sequencing,
+automatic preferred-primary failback, feed replication, and chosen-sequencer
+health checks. The exact existing Nitro commit
+`960ca0aa66b3c769a17f20e3bca6fab68f663f54` contains the coordinator flags in
+`arbnode/seq_coordinator.go` (blob
+`bc53ddf9d72fa1ebc79f3cc4e54199e8da0eebd3`).
+Prefer this established coordination mechanism to inventing a homegrown
+election protocol. Native defaults use a one-minute lockout, so they do not
+satisfy the strict <60-second maximum. Evaluate shorter supported lockouts
+with a defensible safety margin under measured latency, clock skew, network
+partition and process-pause tests before choosing a production setting.
+A shared highly available Redis-compatible coordinator and secured native
+sequencer feed are deployment prerequisites, not yet configured.
+
+Source: https://docs.arbitrum.io/launch-arbitrum-chain/run-a-node/high-availability-sequencer
+
+RPC continuity requirements:
+- Keep a stable edge endpoint with verified read routes. Do not invent latest
+  state or simulate unconfirmed writes as completed.
+- If no verified active writer is available, durably retain eligible submitted
+  transactions in an authorized private queue before acknowledging receipt.
+  Enforce bounded capacity, input validity, deduplication, and explicit
+  backpressure rather than losing acknowledged work. Avoid public storage of
+  unpublished signed transaction contents.
+- Drain queued submissions through the uniquely chosen active authority after
+  reconciliation. Acknowledgement is not transaction inclusion; ordinary
+  status/receipt queries must reflect actual execution. Preserve sender
+  nonce/replacement semantics and reconcile uncertain results rather than
+  blindly submitting duplicates. A transaction that becomes invalid must
+  produce a durable failure disposition.
+- Verify that an existing live node still accepts and serves during planned
+  handoff, and that the edge queue can continue accepting work during
+  unplanned failover. Measure read outage, write-acceptance outage, queue
+  waiting time, and actual sequencer transition independently.
+
+No extra production posting, secret duplication, unsafe parallel sequencers,
+or speculative write acknowledgement is permitted during benchmarks. Test with
+synthetic/local transactions only before production activation.
