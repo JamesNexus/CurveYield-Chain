@@ -1,0 +1,47 @@
+name: Canonical journal access preflight
+on:
+  push:
+    branches: [full-backup-ha-candidate-20261223]
+    paths: ['.github/workflows/canonical-journal-preflight-v1.yml']
+permissions:
+  contents: read
+jobs:
+  canonical-read:
+    if: github.repository == 'JamesNexus/CurveYield-Chain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout exact canonical journal with scoped credential
+        uses: actions/checkout@v4
+        with:
+          repository: curveyield3/CurveYield-Chain
+          ref: mainnet-transactions-v1
+          token: ${{ secrets.CANONICAL_JOURNAL_TOKEN }}
+          persist-credentials: false
+          fetch-depth: 1
+          path: canonical-journal
+      - name: Record only canonical checkout identity
+        run: |
+          python3 - <<'PY'
+          import pathlib,json,subprocess,re
+          p=pathlib.Path("canonical-journal")
+          def git(*args):
+              return subprocess.check_output(["git",*args],cwd=p,text=True,stderr=subprocess.DEVNULL).strip()
+          origin=git("remote","get-url","origin").removesuffix(".git")
+          head=git("rev-parse","HEAD")
+          receipt={"scope":"read-only canonical checkout; no journal contents logged or write attempted",
+                   "canonical_origin_verified":origin=="https://github.com/curveyield3/CurveYield-Chain",
+                   "head_valid":bool(re.fullmatch(r"[0-9a-f]{40}",head)),
+                   "journal_head":head if re.fullmatch(r"[0-9a-f]{40}",head) else None}
+          receipt["status"]="canonical_read_verified" if receipt["canonical_origin_verified"] and receipt["head_valid"] else "canonical_read_failed"
+          pathlib.Path("evidence").mkdir(exist_ok=True)
+          pathlib.Path("evidence/canonical-journal-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          print(json.dumps(receipt,sort_keys=True))
+          if receipt["status"]!="canonical_read_verified":raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canonical-journal-preflight-${{ github.run_id }}
+          path: evidence/canonical-journal-receipt.json
+          if-no-files-found: warn
