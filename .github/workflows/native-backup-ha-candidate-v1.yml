@@ -102,3 +102,11 @@ jobs:
             evidence/mainnet-stage-timings.jsonl
           if-no-files-found: warn
           retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('evidence/backup-ha-qualified-snapshot/qualification.json') != ''
+        with:
+          name: backup-ha-qualified-clean-state-${{ github.run_id }}
+          path: evidence/backup-ha-qualified-snapshot/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30

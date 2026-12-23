@@ -3,7 +3,7 @@
 standby, and journal gateway only for a freshly reconciled chosen tenure.
 No batch poster, parent-chain wallet, or validator authority.
 """
-import hashlib, importlib.util, json, os, pathlib, tempfile, time
+import hashlib, importlib.util, json, os, pathlib, tempfile, time, shutil, subprocess, re
 import redis
 HERE=pathlib.Path(__file__).resolve().parent
 PRIMARY="curveyield3/CurveYield-Chain"
@@ -45,6 +45,79 @@ def verify_own_snapshot():
     h.h.inspect_archive(archive,manifest["layout"])
     return manifest,receipt
 
+def verify_qualified_own(manifest,receipt,archive,run,source_sha,genesis):
+    return (receipt.get("status")=="BACKUP_NATIVE_CLEAN"
+        and receipt.get("nativeSyncComplete") is True and receipt.get("parentSigningAuthority") is False
+        and receipt.get("chainId")==7333 and receipt.get("run")==run
+        and receipt.get("configSha")==source_sha and receipt.get("checkpoint")==manifest.get("block")
+        and type(receipt.get("parentBatchCount")) is int and receipt["parentBatchCount"]>0
+        and manifest.get("version")==1 and manifest.get("run")==run
+        and manifest.get("configSha")==source_sha and manifest.get("chainId")==7333
+        and manifest.get("parentChainId")==42161 and manifest.get("genesis")==genesis
+        and receipt.get("snapshot")=={k:manifest[k] for k in ("block","sha256","bytes","configSha")}
+        and archive.stat().st_size==manifest["bytes"] and h.h.file_digest(archive)==manifest["sha256"])
+
+def discover_latest_own_snapshot():
+    # A fresh runner prefers its own backup-produced, native-qualified
+    # checkpoint. Unqualified/expired/corrupt archives never replace the
+    # existing pinned independent backup bootstrap.
+    genesis=h.d["rpcOrigin"]["earlyTransition"]["incumbentGenesis"]
+    try:
+        listing=h.bootstrap_api("-X","GET",f"repos/{SELF}/actions/artifacts","-f","per_page=100")
+        candidates=sorted((x for x in listing["artifacts"] if not x["expired"]
+            and re.fullmatch(r"backup-ha-qualified-clean-state-[0-9]+",x["name"])
+            and (x.get("workflow_run") or {}).get("head_branch")=="full-backup-ha-candidate-20261223"),
+            key=lambda x:x["created_at"],reverse=True)
+    except Exception:
+        return verify_own_snapshot()
+    for artifact in candidates:
+        source=artifact["workflow_run"]
+        run=str(source["id"]);sha=source["head_sha"]
+        if run==h.RUN or artifact["name"]!="backup-ha-qualified-clean-state-"+run:continue
+        try:
+            producer=h.bootstrap_api(f"repos/{SELF}/actions/runs/{run}")
+            if (producer["status"]!="completed" or producer["conclusion"]!="success"
+                or producer["head_sha"]!=sha or producer["head_branch"]!="full-backup-ha-candidate-20261223"
+                or not h.compatible_snapshot_source(sha)):continue
+            with tempfile.TemporaryDirectory(prefix="backup-qualified-",dir=h.T) as temp:
+                candidate=pathlib.Path(temp)/"archive";candidate.mkdir()
+                subprocess.run(["gh","run","download",run,"--name",artifact["name"],"--dir",str(candidate),"--repo",SELF],
+                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=90)
+                manifest=json.loads((candidate/"manifest.json").read_text())
+                receipt=json.loads((candidate/"qualification.json").read_text())
+                archive=candidate/"snapshot.tar.gz"
+                if not verify_qualified_own(manifest,receipt,archive,run,sha,genesis):continue
+                h.h.inspect_archive(archive,manifest["layout"])
+                (candidate/"qualification.json").unlink()
+                # Only the disposable runner's bootstrap archive is replaced;
+                # the existing running node database is never modified here.
+                shutil.rmtree(h.h.SNAP)
+                candidate.rename(h.h.SNAP)
+                print("Restored own qualified backup snapshot from run",run,"block",manifest["block"]["number"],flush=True)
+                return manifest,receipt
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError,SystemExit) as exc:
+            print("Own snapshot candidate rejected",run,type(exc).__name__,flush=True)
+    return verify_own_snapshot()
+
+def capture_own_qualified_checkpoint():
+    # The native backup itself already maintains its state. No third observer.
+    # Only a fully published head may become a bootstrapping checkpoint.
+    cp=h.canonical()
+    if not cp or cp["observedLatest"]!=cp["block"]["number"]:
+        print("Backup node head not fully published; retain last independently qualified own checkpoint",flush=True)
+        return False
+    h.h.SNAP=h.E/"backup-ha-qualified-snapshot"
+    manifest=h.capture_cycle_snapshot()
+    if manifest["block"]!=cp["block"]:
+        print("Backup checkpoint moved during clean stop; not qualified",flush=True)
+        return False
+    receipt={"status":"BACKUP_NATIVE_CLEAN","nativeSyncComplete":True,"parentSigningAuthority":False,
+             "chainId":7333,"run":h.RUN,"configSha":os.environ["GITHUB_SHA"],"checkpoint":cp["block"],
+             "parentBatchCount":cp["parentBatchCount"],"snapshot":{k:manifest[k] for k in ("block","sha256","bytes","configSha")}}
+    (h.h.SNAP/"qualification.json").write_text(json.dumps(receipt,indent=2)+"\n")
+    print("Own published backup checkpoint qualified",manifest["block"]["number"],flush=True)
+    return True
+
 def verify_native_catchup(manifest,receipt,native,block_ref,batch_for):
     anchor=block_ref(manifest["block"]["number"])
     if (anchor!=manifest["block"] or native["block"]["number"]<manifest["block"]["number"]
@@ -55,7 +128,7 @@ def verify_native_catchup(manifest,receipt,native,block_ref,batch_for):
 def main():
     require_native_enrollment()
     (h.STATE/"job-start").write_text(str(time.time()))
-    manifest,receipt=verify_own_snapshot()
+    manifest,receipt=discover_latest_own_snapshot()
     (h.STATE/"genesis.json").write_text(json.dumps(manifest["genesis"]))
     h.start_parent();h.verify_parent()
     if h.h.batch_count()<receipt["parentBatchCount"]:
@@ -97,6 +170,9 @@ def main():
                 state=mode
             time.sleep(.25)
         if state in ("reconciliation_failed","reconciliation_backoff"):raise SystemExit("Backup journal reconciliation remains incomplete")
+        tenure.close();tenure=None
+        if stop_origin:stop_origin();stop_origin=None
+        capture_own_qualified_checkpoint()
     finally:
         if tenure:tenure.close()
         if stop_origin:stop_origin()
