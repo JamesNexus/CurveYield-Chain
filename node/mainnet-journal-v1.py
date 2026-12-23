@@ -51,15 +51,18 @@ def err(r,code,message):
     return {"jsonrpc":"2.0","id":r.get("id"),"error":{"code":code,"message":message}}
 
 class Journal:
-    def __init__(self, child, temp):
+    def __init__(self, child, temp, read_only=False, canonical_remote=None):
         self.child=child
+        self.read_only=bool(read_only)
+        if canonical_remote is not None and (not self.read_only or canonical_remote!="https://github.com/curveyield3/CurveYield-Chain.git"):
+            raise JournalError("Canonical remote is only permitted for read-only standby reconciliation")
         self.work=pathlib.Path(temp)/"mainnet-journal"
         self.lock=threading.RLock()
         self.heavy_reads=threading.BoundedSemaphore(2)
         self.admitting=False
         self.pending_update=None
         self.notifier=None
-        git(["fetch","--no-tags","--depth=1","origin","refs/heads/"+BRANCH])
+        git(["fetch","--no-tags","--depth=1",canonical_remote or "origin","refs/heads/"+BRANCH])
         git(["worktree","add","--detach",str(self.work),"FETCH_HEAD"])
         self.root=self.work/ROOT
         marker=json.loads((self.root/"journal.json").read_text())
@@ -83,6 +86,10 @@ class Journal:
         print(f"Loaded {len(self.entries)} durable transaction intents",flush=True)
 
     def rpc(self, payload):
+        if self.read_only:
+            requests=payload if isinstance(payload,list) else [payload]
+            if not all(isinstance(r,dict) and r.get("method") in READS for r in requests):
+                raise JournalError("Read-only standby cannot submit transactions")
         q=urllib.request.Request(self.child,data=json.dumps(payload,separators=(",",":")).encode(),
                                  headers={"Content-Type":"application/json"})
         timeout=25
@@ -148,6 +155,7 @@ class Journal:
             except Exception: pass # Notification never changes durable journal outcomes.
 
     def persist(self,v):
+        if self.read_only: raise JournalError("Read-only standby cannot persist journal changes")
         # No raw write can proceed until the intent/outcome is confirmed in Git.
         # Retain local unresolved commit state so transient GitHub failures can
         # be retried on the next request without requiring a node restart.
@@ -239,6 +247,7 @@ class Journal:
         print("Recovered signed transaction "+v["hash"],flush=True)
 
     def recover(self, progress=None, seconds=68, verify_only=False):
+        if self.read_only and not verify_only: raise JournalError("Read-only standby must verify without replay")
         # The local node already supports JSON-RPC batches. Reconcile receipts
         # for accepted entries in bounded read-only groups; the existing
         # per-entry path is unchanged for missing or non-accepted entries.
@@ -316,6 +325,7 @@ class Journal:
                 return err(r,-32002,"Journal submission incomplete; check transaction receipt")
 
     def start(self):
+        if self.read_only: raise JournalError("Read-only standby cannot start a public write journal")
         journal=self
         try:
             from mainnet_journal_notify import configured_notifier
