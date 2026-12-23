@@ -970,7 +970,11 @@ def activate():
         mainnet_wait("Restored unpublished child checkpoint",lambda:snapshot_matches(json.loads(restored.read_text())),timeout=60)
     journal=journal_module.Journal(CHILD,T)
     heartbeat_stage("Recover durable journal")
-    journal.recover()
+    try:
+        journal.recover(lambda done,total: heartbeat_stage(f"Recover durable journal {done}/{total}"),seconds=68)
+    except (journal_module.JournalError, OSError, TimeoutError) as error:
+        reason="68-second journal recovery deadline reached" if "deadline" in str(error).lower() or isinstance(error,TimeoutError) else "Journal reconciliation failed: "+type(error).__name__
+        fail_wait("Recover durable journal",reason)
     publish=STATE/"publish-recovered-snapshot.json"
     if publish.exists():
         # Reuse the normal slot-B flush before reopening public RPC.
