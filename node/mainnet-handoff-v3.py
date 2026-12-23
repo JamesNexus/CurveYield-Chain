@@ -754,9 +754,9 @@ def compatible_snapshot_source(source_sha):
     return bool(image and image.group(1)==NITRO_IMAGE)
 
 def bootstrap_latest_snapshot():
-    # Preserve explicit publication recovery and the existing slot-A
-    # unpublished snapshot transfer. Bootstrap only published state.
-    if os.environ.get("MAINNET_PUBLISH_SNAPSHOT_RUN"): return None
+    # Both normal and explicit publication startup may bootstrap a verified
+    # published snapshot. Explicit recovery still verifies its original
+    # canonical release and restores its separately preserved unpublished data.
     genesis=(d.get("rpcOrigin",{}).get("earlyTransition") or {}).get("incumbentGenesis")
     if not genesis: return None
     heartbeat_stage("Discover latest compatible published snapshot")
