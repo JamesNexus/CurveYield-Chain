@@ -150,3 +150,33 @@ RPC continuity requirements:
 No extra production posting, secret duplication, unsafe parallel sequencers,
 or speculative write acknowledgement is permitted during benchmarks. Test with
 synthetic/local transactions only before production activation.
+
+
+## Event-driven standby freshness (owner-approved)
+
+Keep standby execution and consensus state hot using Nitro's existing sequencer
+feed, rather than periodic database downloads or full replays. An accepted
+GitHub journal commit remains the durable source of truth. After the journal
+has independently confirmed each new durable head, emit a lightweight
+authenticated notification containing only the commit identity and monotonically
+reconciled position. Do not publish unpublished signed transaction contents.
+Coalesce notifications to the latest head; notification failure does not reverse
+or block an otherwise durable journal operation.
+
+Standbys subscribe to the live feed and journal-head notifications, verify
+successive canonical journal commits using the existing authorized state
+transport, and apply only the necessary state updates. A missed or duplicate
+notification is harmless: reconcile from the last verified position on
+startup, reconnect, detected gaps and a low-frequency bounded safety check.
+At promotion, always verify the latest actual durable journal head and
+canonical checkpoint, regardless of notification state. No repeated snapshot
+download in the transition critical path. Native coordinator heartbeats remain
+necessary for prompt fenced authority transfer; avoid additional high-frequency
+full-history polling.
+
+A Valkey Pub/Sub notification is a wake-up hint, not durable transaction
+acceptance or a proof of synchronization. Retain the existing independent
+journal and full batch watermark across all transitions. Test notification
+loss, duplicate delivery, coalescing, reconnect, coordinator reset, journal
+advance during handoff, and notification failure without altering the journal's
+existing acceptance semantics.
