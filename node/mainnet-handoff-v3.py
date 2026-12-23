@@ -28,9 +28,12 @@ REPO=h.REPO
 CAMPAIGN=h.CAMPAIGN
 PREDECESSOR=h.PREDECESSOR
 BACKUP_OBSERVER=(REPO=="JamesNexus/CurveYield-Chain" and os.environ.get("BACKUP_OBSERVER_MODE")=="1")
-assert STAGE in (1,2) and (REPO=="curveyield3/CurveYield-Chain" or (BACKUP_OBSERVER and __name__!="__main__"))
+BACKUP_HA=(REPO=="JamesNexus/CurveYield-Chain" and os.environ.get("BACKUP_HA_CANDIDATE")=="1" and os.environ.get("GITHUB_REF_NAME")=="full-backup-ha-candidate-20261223")
+assert STAGE in (1,2) and (REPO=="curveyield3/CurveYield-Chain" or ((BACKUP_OBSERVER or BACKUP_HA) and __name__!="__main__"))
 if BACKUP_OBSERVER:
     assert PREDECESSOR=="0" and not any(os.environ.get(k) for k in ("NODE_PRODUCTION_SIGNER","MAINNET_VALIDATOR_KEY","MAINNET_TUNNEL_TOKEN"))
+if BACKUP_HA:
+    assert PREDECESSOR=="0" and not BACKUP_OBSERVER and not any(os.environ.get(k) for k in ("NODE_PRODUCTION_SIGNER","MAINNET_VALIDATOR_KEY"))
 assert PREDECESSOR.isdecimal() and PREDECESSOR!=RUN
 CONFIG=os.environ["MAINNET_CONFIG"]
 DEPLOYMENT=os.environ["MAINNET_DEPLOYMENT"]
@@ -569,9 +572,11 @@ def verify_parent():
     # Do not require an unused full stake balance on the successor after staking.
     # Native BoLD handles stake creation and existing on-chain stake recovery.
 
-def runtime(active=False, flush=False, reuse_signers=False, publication_only=False):
-    if BACKUP_OBSERVER and (active or flush or reuse_signers or publication_only):
-        raise SystemExit("Backup rehearsal is strictly read-only")
+def runtime(active=False, flush=False, reuse_signers=False, publication_only=False, coordinated_backup=False):
+    if (BACKUP_OBSERVER or BACKUP_HA) and (active or flush or reuse_signers or publication_only):
+        raise SystemExit("Backup cannot operate parent-chain signers or publication")
+    if coordinated_backup and not BACKUP_HA:
+        raise SystemExit("Coordinated backup is restricted to designated candidate import")
     heartbeat_stage("Start publication runtime" if flush else "Start active Nitro" if active else "Start observer Nitro")
     cfg=copy.deepcopy(BASE)
     # Nitro is local-only behind the journal; tunnel continues to use 8449.
@@ -610,6 +615,14 @@ def runtime(active=False, flush=False, reuse_signers=False, publication_only=Fal
                 raise SystemExit("Invalid active signing credential: "+env) from None
             if actual!=expected: raise SystemExit("Active signer address mismatch: "+env)
             cfg["node"][section]["parent-chain-wallet"]={"private-key":raw.removeprefix("0x")}
+    if coordinated_backup:
+        # Only the native elected backup may sequence. No parent signing
+        # wallet is introduced or used by this mode.
+        for section in ("batch-poster","staker"):
+            cfg["node"][section].pop("parent-chain-wallet",None)
+        roles=load_module("native_ha_roles",HERE/"native-ha-roles-v1.py")
+        cfg=roles.candidate_role(cfg,"backup","https://backup-origin.curveyield.org",
+             "https://mainnet-origin.curveyield.org",os.environ.get("SEQUENCER_LIST",""),"127.0.0.1:8460")
     path=STATE/("active.json" if active else "observer.json")
     if path.exists(): path.chmod(0o600)
     path.write_text(json.dumps(cfg)); path.chmod(0o444)
