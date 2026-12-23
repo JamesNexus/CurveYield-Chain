@@ -132,7 +132,8 @@ def verify_native_catchup(manifest,receipt,native,block_ref,batch_for):
         or batch_for(manifest["block"]["number"])>=native["parentBatchCount"]):
         raise SystemExit("Backup current native chain does not preserve verified published anchor")
 
-def main():
+def run_backup():
+    h.heartbeat_stage("Verify native backup enrollment")
     require_native_enrollment()
     (h.STATE/"job-start").write_text(str(time.time()))
     manifest,receipt=discover_latest_own_snapshot()
@@ -169,6 +170,7 @@ def main():
         state=None
         # Candidate bounded run; scheduling, durable own snapshot continuation,
         # and production cutover need live qualification before release.
+        h.heartbeat_stage("Backup bounded tenure")
         end=time.monotonic()+300
         while time.monotonic()<end:
             mode=tenure.tick()
@@ -182,11 +184,15 @@ def main():
                 state=mode
             time.sleep(.25)
         if state in ("reconciliation_failed","reconciliation_backoff"):raise SystemExit("Backup journal reconciliation remains incomplete")
+        h.heartbeat_stage("Backup close tenure")
         tenure.close();tenure=None
         if stop_origin:stop_origin();stop_origin=None
+        h.heartbeat_stage("Backup own checkpoint capture")
         capture_own_qualified_checkpoint()
     finally:
         if tenure:tenure.close()
         if stop_origin:stop_origin()
         h.cleanup()
+def main():
+    h.run_with_heartbeat("init",run_backup)
 if __name__=="__main__":main()

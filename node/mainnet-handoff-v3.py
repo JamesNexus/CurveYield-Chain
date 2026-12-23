@@ -88,7 +88,7 @@ def heartbeat_stage(label):
             serving=HEARTBEAT["serving"] or label=="Active local node health"
             limit,source=watchdog_policy.budget(WATCHDOG_POLICY,HEARTBEAT["phase"],label,serving)
             HEARTBEAT.update(stage=label,stage_since=now,progress_since=now,serving=serving,
-                stage_events=events,watchdog_seconds=limit,watchdog_basis=source)
+                stage_events=events,watchdog_seconds=limit,watchdog_basis=source,stage_deadline_seconds=None)
             if group_changed: HEARTBEAT["group_since"]=now
     if event is not None:
         print("Stage",event["to"],"previous seconds",event["elapsed_seconds"],"watchdog",limit,source,flush=True)
@@ -369,11 +369,13 @@ class StageWatchdogExpired(BaseException):
     pass
 
 def stage_watchdog(stop):
-    while not stop.wait(1):
+    while not stop.wait(0.1):
         with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
         phase,label=observed["phase"],observed["stage"]
         limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,phase,label,observed["serving"])
-        stamp=observed["group_since"] if watchdog_policy.group(label)=="Recover durable journal" else observed["progress_since"]
+        stamp=watchdog_policy.hard_stage_started(observed)
+        step_limit=observed.get("stage_deadline_seconds")
+        if isinstance(step_limit,(int,float)): limit=min(limit,step_limit)
         age=time.time()-stamp
         if age>limit:
             WATCHDOG_TRIP.update(stage=label,elapsed_seconds=round(age,3),limit_seconds=limit,basis=basis)
@@ -435,14 +437,19 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
     heartbeat_stage(label)
     start=time.monotonic()
     job_deadline=start+max(1,350*60-elapsed())
-    deadline=min(job_deadline,start+timeout)
+    with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
+    stage_limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,observed["phase"],label,observed["serving"])
+    effective=min(timeout,stage_limit,max(0,job_deadline-start))
+    heartbeat_update(stage_deadline_seconds=effective)
+    print("Hard step deadline",label,effective,basis,flush=True)
+    deadline=start+effective
     local_failed_since=None
     failures=0
     last_report=0
     last_progress_check=0
     last_head=None
     def observe_progress(now):
-        nonlocal last_progress_check,last_head,deadline
+        nonlocal last_progress_check,last_head
         if not progress or now-last_progress_check<60 or not port_ready(8450):
             return
         last_progress_check=now
@@ -453,7 +460,6 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
         if last_head is None or head>last_head:
             last_head=head
             heartbeat_update(progress_since=time.time())
-            deadline=min(job_deadline,now+timeout)
             print(label+": local child progress",head,flush=True)
     while time.monotonic()<deadline:
         tick()
@@ -464,6 +470,7 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
                 raise ConnectionRefusedError("Local RPC listener unavailable")
             local_failed_since=None
             value=check()
+            if time.monotonic()>deadline: fail_wait(label,"measured hard step deadline exceeded")
             if value is not None:
                 heartbeat_update(progress_since=time.time())
                 return value
@@ -577,7 +584,7 @@ def runtime(active=False, flush=False, reuse_signers=False, publication_only=Fal
         raise SystemExit("Backup cannot operate parent-chain signers or publication")
     if coordinated_backup and not BACKUP_HA:
         raise SystemExit("Coordinated backup is restricted to designated candidate import")
-    heartbeat_stage("Start publication runtime" if flush else "Start active Nitro" if active else "Start observer Nitro")
+    heartbeat_stage("Start publication runtime" if flush else "Start active Nitro" if active else "Start coordinated backup Nitro" if coordinated_backup else "Start observer Nitro")
     cfg=copy.deepcopy(BASE)
     # Nitro is local-only behind the journal; tunnel continues to use 8449.
     cfg["http"]["port"]=8450

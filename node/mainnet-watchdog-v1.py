@@ -6,12 +6,17 @@ def budget(policy,phase,label,serving=False):
     name=group(label)
     if policy["mode"] not in ("testing","production"): raise ValueError("invalid watchdog mode")
     multiplier=policy[policy["mode"]+"_multiplier"]
+    if name=="Backup bounded tenure":
+        return 300*multiplier,"explicit bounded backup tenure window"
     if name in policy["stage_seconds"]:
-        return math.ceil(policy["stage_seconds"][name]*multiplier),"measured stage upper bound"
+        return policy["stage_seconds"][name]*multiplier,"measured hard stage upper bound"
     if name in policy["legacy_bounds_seconds"]:
         return policy["legacy_bounds_seconds"][name],"existing bounded fallback pending new successful stage measurement"
     if phase=="activate" and serving: phase="finish"
     return math.ceil(policy["phase_seconds"][phase]*multiplier),"measured enclosing phase upper bound"
+def hard_stage_started(observed):
+    return observed["group_since"] if group(observed["stage"])=="Recover durable journal" else observed["stage_since"]
+
 def termination_disposition(phase,label,serving=False):
     name=group(label)
     if serving or phase=="finish": return "canonical_release_required"
@@ -36,7 +41,7 @@ def calibrated(policy,profile):
         # Journal labels are per-entry; aggregate their contiguous work.
         if name=="Recover durable journal": measured[name]=measured.get(name,0)+seconds
         else: measured[name]=max(measured.get(name,0),seconds)
-    out["stage_seconds"].update({k:max(1,math.ceil(v)) for k,v in measured.items() if k not in ("startup","init","activate")})
+    out["stage_seconds"].update({k:v for k,v in measured.items() if v>0 and k not in ("startup","init","activate","Backup bounded tenure")})
     for k,v in profile.get("phase_seconds",{}).items():
         if k not in ("init","activate","finish") or not isinstance(v,(int,float)) or not math.isfinite(v) or v<=0: raise ValueError("invalid measured phase")
         out["phase_seconds"][k]=max(1,math.ceil(v))

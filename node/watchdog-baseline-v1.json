@@ -9,7 +9,9 @@
     "activation_until_active_seconds_upper_bound": 34,
     "handoff_run": 49776013514,
     "checkpoint_to_release_seconds_upper_bound": 611,
-    "notes": "Old one-minute heartbeat provides enclosing-stage upper bounds, not precise durations for unobserved actions. Future successful stage telemetry must supersede these provisional upper bounds."
+    "notes": "Old one-minute heartbeat provides enclosing-stage upper bounds, not precise durations for unobserved actions. Future successful stage telemetry must supersede these provisional upper bounds.",
+    "backup_partial_completed_steps_run": "51381033382",
+    "backup_timing_note": "Completed individual stages in canceled run; no overall pass claimed. Second runtime start distinguished from observer."
   },
   "stage_seconds": {
     "Download compatible published snapshot": 70,
@@ -17,7 +19,17 @@
     "Verify restored published checkpoint against parent": 94,
     "Recover durable journal": 34,
     "Active authorized Nitro and BoLD readiness": 34,
-    "Start public RPC origin": 35
+    "Start public RPC origin": 35,
+    "Arbitrum One parent routing": 20.213,
+    "Verify parent chain and deployment": 0.794,
+    "Actual historical factory receipt": 1.13,
+    "Verify receipt-derived deployment and operational roles": 11.025,
+    "Start observer Nitro": 34.495,
+    "Backup identity": 20.034,
+    "Backup exact checkpoint": 0.015,
+    "Backup native canonical sync": 0.221,
+    "Graceful Nitro shutdown": 1.132,
+    "Start coordinated backup Nitro": 0.282
   },
   "phase_seconds": {
     "init": 218,
