@@ -1,6 +1,9 @@
 name: Native backup runtime (manual candidate)
 on:
   workflow_dispatch:
+  push:
+    branches: [full-backup-ha-candidate-20261223]
+    paths: ['.github/workflows/native-backup-ha-candidate-v1.yml']
 permissions:
   contents: read
   actions: read
@@ -9,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate:
-    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223'
+    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'full-backup-ha-candidate-20261223' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Launch bounded backup after verified native primary enrollment')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
