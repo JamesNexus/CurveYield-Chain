@@ -17,6 +17,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       BACKUP_OBSERVER_MODE: '1'
+      CURVEYIELD_PARENT_STATE_RESTORE: '1'
       MAINNET_CONFIG: bridge/config-v104.json
       MAINNET_DEPLOYMENT: node/mainnet-launch-v1.json
       STAGE: '1'
