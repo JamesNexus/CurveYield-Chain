@@ -27,7 +27,10 @@ RUN=h.RUN
 REPO=h.REPO
 CAMPAIGN=h.CAMPAIGN
 PREDECESSOR=h.PREDECESSOR
-assert STAGE in (1,2) and REPO=="curveyield3/CurveYield-Chain"
+BACKUP_OBSERVER=(REPO=="JamesNexus/CurveYield-Chain" and os.environ.get("BACKUP_OBSERVER_MODE")=="1")
+assert STAGE in (1,2) and (REPO=="curveyield3/CurveYield-Chain" or (BACKUP_OBSERVER and __name__!="__main__"))
+if BACKUP_OBSERVER:
+    assert PREDECESSOR=="0" and not any(os.environ.get(k) for k in ("NODE_PRODUCTION_SIGNER","MAINNET_VALIDATOR_KEY","MAINNET_TUNNEL_TOKEN"))
 assert PREDECESSOR.isdecimal() and PREDECESSOR!=RUN
 CONFIG=os.environ["MAINNET_CONFIG"]
 DEPLOYMENT=os.environ["MAINNET_DEPLOYMENT"]
@@ -136,7 +139,7 @@ def evidence(name,scope):
     return rid,obj
 def record(name,obj,scope=RUN):
     obj={"configSha":os.environ["GITHUB_SHA"],"chainId":7333,"run":RUN,"epoch":time.time(),**obj}
-    h.publish(name+"-"+scope,obj)
+    if not BACKUP_OBSERVER: h.publish(name+"-"+scope,obj)
     (E/(name+".json")).write_text(json.dumps(obj,indent=2)+"\n")
     return obj
 # Prepare at 5h15; allow synchronization until 5h30 and reserve
@@ -551,6 +554,8 @@ def verify_parent():
     # Native BoLD handles stake creation and existing on-chain stake recovery.
 
 def runtime(active=False, flush=False, reuse_signers=False, publication_only=False):
+    if BACKUP_OBSERVER and (active or flush or reuse_signers or publication_only):
+        raise SystemExit("Backup rehearsal is strictly read-only")
     heartbeat_stage("Start publication runtime" if flush else "Start active Nitro" if active else "Start observer Nitro")
     cfg=copy.deepcopy(BASE)
     # Nitro is local-only behind the journal; tunnel continues to use 8449.
