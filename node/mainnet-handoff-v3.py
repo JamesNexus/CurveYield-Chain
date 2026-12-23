@@ -296,7 +296,7 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
             missing=any(not port_ready(p) for p in ports)
             if missing:
                 if local_failed_since is None: local_failed_since=now
-                if now-local_failed_since>=90: fail_wait(label,"local RPC listener unavailable for 90 seconds")
+                if now-local_failed_since>=60: fail_wait(label,"local RPC listener unavailable for 60 seconds")
             else:
                 local_failed_since=None
             # A reachable but throttled upstream is not a dead local process.
@@ -849,10 +849,10 @@ def init():
     verify_parent()
     bootstrap=bootstrap_latest_snapshot()
     runtime(False)
-    g=mainnet_wait("Receipt-derived mainnet observer readiness",identity)
+    g=mainnet_wait("Receipt-derived mainnet observer readiness",identity,timeout=60)
     ref={"hash":g["hash"],"stateRoot":g["stateRoot"]}
     if bootstrap:
-        mainnet_wait("Verify restored snapshot block and roots",lambda:snapshot_matches(bootstrap["manifest"]))
+        mainnet_wait("Verify restored snapshot block and roots",lambda:snapshot_matches(bootstrap["manifest"]),timeout=60)
         mainnet_wait("Verify restored published checkpoint against parent",lambda:match(bootstrap["release"]),progress=True)
     if PREDECESSOR=="0":
         transition=d.get("rpcOrigin",{}).get("earlyTransition")
@@ -965,9 +965,9 @@ def activate():
     verify_parent()
     record("mainnet-activation-started",{"slot":STAGE,"predecessor":PREDECESSOR})
     runtime(True)
-    mainnet_wait("Active authorized Nitro and BoLD readiness",identity)
+    mainnet_wait("Active authorized Nitro and BoLD readiness",identity,timeout=60)
     if restored.exists():
-        mainnet_wait("Restored unpublished child checkpoint",lambda:snapshot_matches(json.loads(restored.read_text())))
+        mainnet_wait("Restored unpublished child checkpoint",lambda:snapshot_matches(json.loads(restored.read_text())),timeout=60)
     journal=journal_module.Journal(CHILD,T)
     heartbeat_stage("Recover durable journal")
     journal.recover()
@@ -982,7 +982,7 @@ def activate():
             raise SystemExit("Publication target is behind the recovered snapshot")
         h.clean_stop()
         runtime(True,flush=True)
-        mainnet_wait("Explicit publication restored target",lambda:snapshot_matches({"block":target}))
+        mainnet_wait("Explicit publication restored target",lambda:snapshot_matches({"block":target}),timeout=60)
         def published():
             x=canonical()
             if not x or x["block"]["number"]!=x["observedLatest"] or x["block"]["number"]<target["number"]:
@@ -996,7 +996,7 @@ def activate():
         print("Explicit publication complete:",json.dumps(final),flush=True)
         h.clean_stop()
         runtime(True,reuse_signers=True)
-        mainnet_wait("Resume serving exact published recovery",lambda:snapshot_matches({"block":target}))
+        mainnet_wait("Resume serving exact published recovery",lambda:snapshot_matches({"block":target}),timeout=60)
     stop_journal=journal.start()
     atexit.register(stop_journal)
     record("mainnet-active-"+str(STAGE),{"batchPoster":poster,"validator":validator,"elapsedSeconds":elapsed(),"journalBranch":journal_module.BRANCH,"journalEntries":len(journal.entries)})
@@ -1004,7 +1004,7 @@ def activate():
     stop_origin=start_origin(tunnel_token)
     del tunnel_token
     while elapsed()<DISPATCH_MINUTE*60:
-        mainnet_wait("Active local node health",identity,ports=(8450,))
+        mainnet_wait("Active local node health",identity,ports=(8450,),timeout=60)
         time.sleep(10)
     heartbeat_stage("Recover canonical checkpoint before handoff")
     dispatch_at=time.time()
@@ -1047,7 +1047,7 @@ def finish():
         # Shut the delayed sequencer off during this window and leave RPC closed
         # so incoming activity cannot move the target while publication drains.
         runtime(True,flush=True)
-        mainnet_wait("Slot B restored publication target",lambda:snapshot_matches(snapshot))
+        mainnet_wait("Slot B restored publication target",lambda:snapshot_matches(snapshot),timeout=60)
         def final():
             x=canonical()
             return x if x and x["block"]["number"]==x["observedLatest"] else None
