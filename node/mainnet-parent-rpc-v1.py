@@ -707,3 +707,5 @@ if __name__=="__main__":
 # Restart with bounded external-health reporting; parent RPC behavior unchanged.
 
 # Bounded publication attempt using accepted snapshot and unchanged parent fee policy.
+
+# Restore ordinary service after bounded publication shutdown failure; no new posting request.
