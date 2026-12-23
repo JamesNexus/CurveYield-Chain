@@ -54,3 +54,15 @@ restart with missing or stale state. Test successful handback and absence of
 duplicate writer. The existing journal integrity checks cannot be bypassed
 for latency. Production activation and transition benchmarks are not
 qualified by this connectivity receipt.
+
+
+## Event-notification follow-up
+
+2026-12-23 UTC: Candidate no-signing Actions runs 51259249671 (primary)
+and 51259253561 (backup) both passed the prior checks and a synthetic
+Valkey Pub/Sub message. Measured publish-to-receive time was 38 ms
+(primary runner) and 34 ms (backup runner). The cross-repository marker
+was again successfully written/read. This is a protocol compatibility
+measurement, not an end-to-end journal catch-up or native sequencer
+handoff benchmark. No production notification channels, state, or
+transactions were changed.
