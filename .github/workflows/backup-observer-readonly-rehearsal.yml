@@ -81,6 +81,7 @@ jobs:
           name: backup-observer-receipt-${{ github.run_id }}
           path: |
             evidence/backup-observer-receipt.json
+            evidence/backup-observer-diagnostic-receipt.json
             evidence/mainnet-rpc-diagnostics-summary.json
             evidence/mainnet-stage-timings.jsonl
           if-no-files-found: warn
