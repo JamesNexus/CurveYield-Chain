@@ -206,8 +206,8 @@ def run_backup():
             h.heartbeat_stage("Backup scheduled service slot")
             job_start=float(os.environ["BACKUP_JOB_STARTED_EPOCH"])
             age=max(0.0,time.time()-job_start)
-            wall_end=job_start+18000
-            slot_end=time.monotonic()+max(0.0,18000-age)
+            wall_end=job_start+18900
+            slot_end=time.monotonic()+max(0.0,18900-age)
             def remaining():
                 return max(0.0,min(slot_end-time.monotonic(),wall_end-time.time()))
             h.heartbeat_update(serving=True,stage_deadline_seconds=remaining()+10)
