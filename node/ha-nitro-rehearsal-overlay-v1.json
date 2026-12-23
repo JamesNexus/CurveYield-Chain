@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "status": "offline rehearsal only; not production configuration",
+  "requires": [
+    "Independent secured Redis-compatible coordinator, verified transactions and WATCH semantics",
+    "Two distinct verified private node endpoints and authenticated feeds",
+    "Current canonical chain configuration and state",
+    "No production signing credentials for the backup rehearsal"
+  ],
+  "overlay": {
+    "node": {
+      "sequencer": true,
+      "dangerous": {
+        "no-sequencer-coordinator": false
+      },
+      "seq-coordinator": {
+        "enable": true,
+        "update-interval": "250ms",
+        "retry-interval": "50ms"
+      },
+      "feed": {
+        "output": {
+          "enable": true
+        }
+      },
+      "batch-poster": {
+        "enable": false
+      }
+    },
+    "execution": {
+      "sequencer": {
+        "enable": true
+      }
+    }
+  },
+  "testLockouts": [
+    {
+      "duration": "15s",
+      "spare": "5s"
+    },
+    {
+      "duration": "8s",
+      "spare": "3s"
+    },
+    {
+      "duration": "6s",
+      "spare": "2s"
+    }
+  ],
+  "limits": {
+    "rpcTargetSeconds": 5,
+    "rpcAcceptableSeconds": 10,
+    "rpcFailureSeconds": 30,
+    "sequencerTransitionHardLimitSeconds": 60
+  },
+  "note": "Deliberately omits coordinator URL, identities, keys, endpoint bindings, priority registration and production timing selection. Test only using synthetic/local workload; use validated native coordinator and authenticated endpoints; production activation requires complete configuration and failure-injection evidence."
+}
