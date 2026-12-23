@@ -9,6 +9,45 @@ if any(os.environ.get(k) for k in ("NODE_PRODUCTION_SIGNER","MAINNET_VALIDATOR_K
 spec=importlib.util.spec_from_file_location("backup_mainnet_observer",HERE/"mainnet-handoff-v3.py")
 h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
 PRIMARY="curveyield3/CurveYield-Chain"
+def classified_observer_diagnostics():
+    # Inspection is limited to the disposable observer's own logs. Export
+    # fixed labels/counters only, never raw errors, URLs, or transaction data.
+    classes={
+        "provider_deadline":("parent rpc request deadline exceeded","parent rpc request failed","parent providers temporarily unavailable"),
+        "network_timeout":("context deadline exceeded","i/o timeout","timed out"),
+        "range_limit":("block range","blockrange","logsargvlimit","response size","too many results"),
+        "archive_state_missing":("missing trie node","missing historical data","historical state","archive"),
+        "method_unsupported":("method not found","method not supported","method not available","-32601"),
+        "rate_limit":("rate limit","too many requests","http 429"),
+        "provider_access":("http 401","http 403","provider access unavailable"),
+        "quota_or_billing":("quota exhausted","quota exceeded","payment required","http 402"),
+        "accumulator_mismatch":("accumulator mismatch","delayed mismatch"),
+        "inbox_read_error":("error reading inbox",),
+    }
+    methods=("eth_getLogs","eth_call","eth_getBlockByNumber","eth_getBlockByHash","eth_getTransactionReceipt","eth_getTransactionByHash","eth_getBlockReceipts","eth_config")
+    out={"read_only":True,"classification_counts":{},"rpc_method_counts":{}}
+    try:
+        status=h.rpc(h.CHILD,"eth_syncing")
+        keep=("batchSeen","batchProcessed","blockNum","consensusMaxMessageCount","consensusSyncTargetMsgCount","executionSyncTarget","feedPendingMessageCount","lastL1BlockNum","msgCount")
+        out["sync"]=False if status is False else {k:status[k] for k in keep if isinstance(status,dict) and type(status.get(k)) is int}
+    except Exception:
+        out["sync"]="unavailable"
+    try:
+        logs=subprocess.run(["docker","logs","--tail","250",h.h.NODE],capture_output=True,text=True,timeout=8)
+        for line in (logs.stdout+"\n"+logs.stderr).splitlines():
+            low=line.lower()
+            if not any(x in low for x in ("error reading inbox","rpc response","warn","error","fatal")):continue
+            for label,words in classes.items():
+                if any(x in low for x in words):
+                    out["classification_counts"][label]=out["classification_counts"].get(label,0)+1
+            for method in methods:
+                if method.lower() in low:
+                    out["rpc_method_counts"][method]=out["rpc_method_counts"].get(method,0)+1
+    except (OSError,subprocess.SubprocessError):
+        out["log_classification"]="unavailable"
+    h.E.mkdir(parents=True,exist_ok=True)
+    (h.E/"backup-observer-diagnostic-receipt.json").write_text(json.dumps(out,indent=2)+"\n")
+    print("Saved classification-only observer diagnostic receipt",flush=True)
 def main():
     (h.STATE/"job-start").write_text(str(time.time()))
     manifest=json.loads((h.h.SNAP/"manifest.json").read_text())
@@ -48,6 +87,8 @@ def main():
         print("READ_ONLY_READY: exact native checkpoint and existing authoritative journal verified",flush=True)
         h.h.clean_stop()
     finally:
+        try: classified_observer_diagnostics()
+        except (OSError,ValueError,subprocess.SubprocessError): print("Observer diagnostic receipt unavailable",flush=True)
         subprocess.run(["docker","rm","-f",h.h.NODE],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         pid=h.STATE/"parent-rpc.pid"
         if pid.exists():
