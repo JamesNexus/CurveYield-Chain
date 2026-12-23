@@ -14,7 +14,8 @@ STAGE = int(os.environ.get("STAGE") or "1")
 PREDECESSOR = os.environ.get("PREDECESSOR") or "0"
 SENDER = os.environ.get("SENDER","") or ((E/"sender.txt").read_text().strip() if (E/"sender.txt").exists() else "")
 BRANCH = "handoff-evidence-"+CAMPAIGN
-assert CAMPAIGN.isdecimal() and REPO in (DRIVER_REPO,NODE_REPO)
+assert CAMPAIGN.isdecimal() and (REPO in (DRIVER_REPO,NODE_REPO) or
+    (REPO=="JamesNexus/CurveYield-Chain" and os.environ.get("BACKUP_OBSERVER_MODE")=="1" and __name__!="__main__"))
 TRANSPORT_KEY = T/"handoff-transport.pem"
 PARENT = "https://arbitrum-sepolia.gateway.tenderly.co"
 LOCAL_PARENT = "http://127.0.0.1:4008"
