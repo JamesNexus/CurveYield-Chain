@@ -888,10 +888,17 @@ def init():
         old=json.loads(h.gh("api",f"repos/{REPO}/actions/runs/{source_run}"))
         if old["status"]!="completed" or old["head_branch"]!=os.environ["GITHUB_REF_NAME"]:
             raise SystemExit("Publication source is not a terminated mainnet run")
-        item=json.loads(h.gh("api","-X","GET",f"repos/{REPO}/contents/handoff-evidence/mainnet-release-{source_run}.json","-f","ref=handoff-evidence-"+source_run))
+        # Successor evidence is stored under its original campaign, not under
+        # each successor run ID. Derive the campaign only from the source run's
+        # existing workflow title, then independently verify the envelope.
+        source_title=old.get("display_title","")
+        title_match=re.fullmatch(r"CurveYield mainnet successor ([0-9]+)/[0-9]+/[12]",source_title)
+        source_campaign=title_match.group(1) if title_match else source_run
+        item=json.loads(h.gh("api","-X","GET",f"repos/{REPO}/contents/handoff-evidence/mainnet-release-{source_run}.json","-f","ref=handoff-evidence-"+source_campaign))
         envelope=json.loads(base64.b64decode(item["content"]))
         rel=envelope["data"]
         if (envelope["repository"]!=REPO or str(envelope["run"])!=source_run or rel["run"]!=source_run
+            or str(envelope["campaign"])!=source_campaign
             or rel["chainId"]!=7333 or rel["configSha"]!=old["head_sha"] or not rel.get("snapshot")
             or rel["snapshot"]["genesis"]!=ref):
             raise SystemExit("Explicit publication recovery evidence differs")
