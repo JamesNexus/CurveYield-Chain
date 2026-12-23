@@ -45,7 +45,7 @@ class Evidence:
         tmp.write_text(json.dumps({"estimates":self.estimates,"estimateAttempts":self.attempts,"unsigned":self.unsigned,
                                    "blockedWriteRequests":self.blocked,"signedOrBroadcast":False},indent=2)+"\n")
         tmp.replace(self.path)
-    def capture_estimate(self,req,res):
+    def capture_estimate(self,req,res,simulation=False):
         if req.get("method")!="eth_estimateGas":return
         a=(req.get("params") or [{}])[0]
         matches=isinstance(a,dict) and same(a.get("from"),self.poster) and same(a.get("to"),self.inbox)
@@ -57,7 +57,7 @@ class Evidence:
           ("rate_limit",("rate limit","429","quota")),
           ("transport",("timeout","unavailable","503")),
         ) if any(p in msg for p in patterns)),"other_error" if err else "none")
-        row={"matchedPosterAndInbox":matches,"success":"result" in res,"errorCode":err.get("code"),"category":category,"observedAt":time.time()}
+        row={"matchedPosterAndInbox":matches,"balanceOnlySimulation":simulation,"success":"result" in res,"errorCode":err.get("code"),"category":category,"observedAt":time.time()}
         if isinstance(a,dict) and "maxFeePerGas" in a:
             try:row["estimatedAtMaxFeeWei"]=number(a["maxFeePerGas"])
             except (TypeError,ValueError):pass
@@ -66,7 +66,7 @@ class Evidence:
             if matches and "result" in res:
                 try:g=number(res["result"])
                 except (TypeError,ValueError):g=0
-                if g:self.estimates.append({"gas":g,"observedAt":time.time()});self.estimates=self.estimates[-30:]
+                if g:self.estimates.append({"gas":g,"balanceOnlySimulation":simulation,"observedAt":time.time()});self.estimates=self.estimates[-30:]
             self.save()
     def reject_sign(self,req):
         # Record only public address identity and numerical quote fields; ALWAYS reject.
@@ -97,6 +97,19 @@ def route_request(r,router,upstream,ev):
             if len(parts)==1:result=parts[0]
             else:result=next((p for p in parts if "error" in p),None) or {"jsonrpc":"2.0","id":r.get("id"),"result":[l for p in parts for l in p["result"]]}
         ev.capture_estimate(r,result)
+        # Only a failed, ordinary estimate for our exact public poster/inbox may
+        # be retried with hypothetical funding. This modifies no chain state,
+        # does not change contract code/storage or sender authority, and the
+        # signer/write boundaries still refuse every submission.
+        params=r.get("params") or []
+        if r["method"]=="eth_estimateGas" and "error" in result and len(params)==2 and params[1]=="latest":
+            a=params[0]
+            if isinstance(a,dict) and same(a.get("from"),ev.poster) and same(a.get("to"),ev.inbox) and number(a.get("value",0))==0:
+                simulation={**r,"params":[*params,{ev.poster:{"balance":hex(10**18)}}]}
+                parts=router.submit([simulation])
+                simulated=parts[0].future.result(timeout=24)
+                ev.capture_estimate(r,simulated,simulation=True)
+                if "result" in simulated:return simulated
         return result
     except (ValueError,KeyError,TypeError,concurrent.futures.TimeoutError):return error(r,-32002,"Read-only parent RPC failed")
 
@@ -212,8 +225,10 @@ def main():
         save()
         assert summary["localHead"]==manifest["block"]["number"],"disposable node head differs from retained quote target"
         assert estimates,"no successful native estimateGas response for authorized poster/inbox"
-        assert m.h.batch_count()==count and m.h.num(m.RPC,"eth_getTransactionCount",[m.poster,"latest"])==nonce,"parent state changed during quote"
-        gas=estimates[-1]["gas"];summary["gasEstimate"]=gas;save()
+        assert m.h.batch_count()==count and m.h.num(m.RPC,"eth_getTransactionCount",[m.poster,"latest"])==nonce and m.h.num(m.RPC,"eth_getTransactionCount",[m.poster,"pending"])==nonce,"parent state changed during quote"
+        summary["posterBalanceAfterWei"]=m.h.num(m.RPC,"eth_getBalance",[m.poster,"latest"])
+        assert summary["posterBalanceAfterWei"]==summary["posterBalanceWei"],"poster balance changed during quote"
+        gas=estimates[-1]["gas"];summary.update(gasEstimate=gas,balanceOnlySimulation=estimates[-1]["balanceOnlySimulation"],hypotheticalPosterBalanceWei=10**18 if estimates[-1]["balanceOnlySimulation"] else None);save()
         price=m.h.num(m.RPC,"eth_gasPrice")
         summary.update(gasEstimate=gas,observedGasPriceWei=price,estimatedFeeWei=gas*price, unsignedFeeEnvelope=unsigned,
             observedAt=time.time(),parentStateUnchanged=True,status="QUOTE_ESTIMATED",quoteNotReceipt=True)
@@ -263,7 +278,25 @@ def self_test():
         assert "error" in ev.reject_sign(fixture) and ev.unsigned["gasLimit"]==24576
         fixture["params"][0]["nonce"]="0x8";assert "error" in ev.reject_sign(fixture) and ev.unsigned["nonce"]==7
         raw=ev.path.read_text();assert "synthetic fixture" not in raw and "signedOrBroadcast" in raw
-        print("10 boundary checks passed; unknown and write methods refused before upstream; signer never returns signature; only matching numbers persisted.")
+        class RevertingRouter:
+            def __init__(self):self.requests=[]
+            def submit(self,requests):
+                self.requests.extend(requests);f=Future()
+                q=requests[0]
+                f.set_result({"jsonrpc":"2.0","id":q.get("id"),**({"result":"0x6000"} if len(q.get("params",[]))==3 else {"error":{"code":3,"message":"insufficient funds"}})})
+                return [types.SimpleNamespace(future=f)]
+        rr=RevertingRouter()
+        measured={"id":4,"method":"eth_estimateGas","params":[{"from":poster,"to":inbox,"value":"0x0","data":"synthetic fixture not stored"},"latest"]}
+        assert route_request(measured,rr,up,ev)["result"]=="0x6000"
+        assert rr.requests[1]["params"][:2]==rr.requests[0]["params"]
+        assert rr.requests[1]["params"][2]=={poster:{"balance":hex(10**18)}}
+        assert ev.estimates[-1]["balanceOnlySimulation"] and ev.estimates[-1]["gas"]==24576
+        before=len(rr.requests)
+        measured["params"][0]["to"]="0x"+"33"*20
+        assert "error" in route_request(measured,rr,up,ev)
+        assert len(rr.requests)==before+1
+        assert "synthetic fixture" not in ev.path.read_text()
+        print("17 boundary and balance-only checks passed; no write or signing requests forwarded, original estimate preserved, simulation restricted to matching sender and recipient.")
 
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]:self_test()
