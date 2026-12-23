@@ -72,6 +72,7 @@ jobs:
           archive.unlink()
           print("Exact accepted binary and canonical snapshot verified.")
           PY
+      # Capability-gated public-only reads; classified errors captured before cleanup.
       - name: Boot a disposable read-only backup and verify journal
         timeout-minutes: 6
         run: python3 node/mainnet-backup-observer-v1.py
