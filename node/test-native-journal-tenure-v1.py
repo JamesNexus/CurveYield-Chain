@@ -35,3 +35,16 @@ print("PASS: standby, first promotion, no duplicate start, demotion, fresh repro
 
 t=m.Tenure(lambda:True,lambda a:(_ for _ in ()).throw(OSError()))
 assert t.tick()=="reconciliation_failed" and not t.stop_gateway
+
+now=[0];attempts=[]
+def bad(a):attempts.append(now[0]);raise OSError("synthetic")
+t=m.Tenure(lambda:True,bad,clock=lambda:now[0])
+assert t.tick()=="reconciliation_failed"
+for now[0] in (0,.25,1.99):
+    assert t.tick()=="reconciliation_backoff"
+assert attempts==[0]
+now[0]=2;assert t.tick()=="reconciliation_failed"
+now[0]=3;assert t.tick()=="reconciliation_backoff"
+now[0]=6;assert t.tick()=="reconciliation_failed"
+assert attempts==[0,2,6]
+print("PASS: failed journal reconciliation backs off 2s, 4s, and never retries every tick.")

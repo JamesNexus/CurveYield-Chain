@@ -96,7 +96,7 @@ def main():
                 print("Native backup tenure:",mode,flush=True)
                 state=mode
             time.sleep(.25)
-        if state=="reconciliation_failed":raise SystemExit("Backup journal reconciliation failed")
+        if state in ("reconciliation_failed","reconciliation_backoff"):raise SystemExit("Backup journal reconciliation remains incomplete")
     finally:
         if tenure:tenure.close()
         if stop_origin:stop_origin()
