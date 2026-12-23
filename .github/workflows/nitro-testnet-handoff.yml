@@ -34,6 +34,18 @@ on:
         description: Receipt-derived mainnet plan path (no credentials)
         type: string
         default: node/mainnet-launch-v1.json
+      watchdog_attempt:
+        description: Bounded root recovery retry count
+        type: string
+        default: '0'
+      watchdog_source_snapshot:
+        description: Previously approved terminated publication snapshot producer, if any
+        type: string
+        default: ''
+      watchdog_restart_of:
+        description: Terminal prior run for watchdog recovery audit
+        type: string
+        default: ''
   push:
     paths:
       - '.github/workflows/nitro-testnet-handoff.yml'
@@ -175,15 +187,24 @@ jobs:
       PREDECESSOR: ${{ inputs.predecessor || '0' }}
       MAINNET_CONFIG: ${{ inputs.mainnet_config || 'bridge/config-v104.json' }}
       MAINNET_DEPLOYMENT: ${{ inputs.mainnet_deployment || 'node/mainnet-launch-v1.json' }}
+      WATCHDOG_SOURCE_SNAPSHOT: ${{ inputs.watchdog_source_snapshot || '' }}
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - name: Install existing handoff dependencies and initialize evidence
+        id: dependencies
+        timeout-minutes: 2
         run: |
-          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2
+          set -Eeuo pipefail
           mkdir -p evidence
+          trap 'rc=$?; printf "%s\n" "$rc" > evidence/dependency-exit-code.txt; exit "$rc"' ERR
+          python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2
       - name: Recover exact accepted patched Nitro binary
+        id: binary
+        timeout-minutes: 2
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'rc=$?; printf "%s\n" "$rc" > evidence/binary-exit-code.txt; exit "$rc"' ERR
           mkdir -p "$RUNNER_TEMP/mainnet-runtime"
           python3 - <<'PY'
           import hashlib,json,os,re,subprocess,zipfile
@@ -217,12 +238,20 @@ jobs:
           archive.unlink()
           PY
       - name: Verify real deployment and synchronize read-only observer
+        id: observer
+        timeout-minutes: 8
         env:
           BLOCKPI_ARBITRUM_ONE_RPC: ${{ secrets.BLOCKPI_ARBITRUM_ONE_RPC }}
           DRPC_ARBITRUM: ${{ secrets.DRPC_ARBITRUM }}
           BLOCKPI_RPC_ARBITRUM: ${{ secrets.BLOCKPI_RPC_ARBITRUM }}
           BLOCKPI_RPC_ARBITRUM2: ${{ secrets.BLOCKPI_RPC_ARBITRUM2 }}
         run: |
+          # A root watchdog retry carries the same previously approved snapshot producer.
+          if [ -n "${WATCHDOG_SOURCE_SNAPSHOT:-}" ]; then
+            [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF_NAME" = mainnet-transaction-journal-v1 && "$PREDECESSOR" = 0 && "$STAGE" = 1 && "$CAMPAIGN" = "$GITHUB_RUN_ID" && "$WATCHDOG_SOURCE_SNAPSHOT" =~ ^[0-9]+$ ]] || { echo "Invalid watchdog snapshot source"; exit 1; }
+            [ "$(gh run view "$WATCHDOG_SOURCE_SNAPSHOT" --json status --jq .status)" = completed ] || { echo "Watchdog snapshot producer is not terminated"; exit 1; }
+            export MAINNET_PUBLISH_SNAPSHOT_RUN="$WATCHDOG_SOURCE_SNAPSHOT"
+          fi
           # Manual fresh-start dispatch on the restart-marked branch is the same restart path.
           if [ "$GITHUB_REF_NAME" = mainnet-transaction-journal-v1 ] && { [ "$GITHUB_EVENT_NAME" = push ] || { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PREDECESSOR" = 0 ] && [ "$STAGE" = 1 ] && [ "$CAMPAIGN" = "$GITHUB_RUN_ID" ]; }; }; then
             message="$(git log -1 --format=%s)"
@@ -250,6 +279,7 @@ jobs:
           fi
           python3 node/mainnet-handoff-v3.py init
       - name: Activate authorized node and perform rolling handoff
+        id: activate
         env:
           NODE_PRODUCTION_SIGNER: ${{ secrets.NODE_PRODUCTION_SIGNER }}
           MAINNET_VALIDATOR_KEY: ${{ secrets.VALIDATOR_SIGNER }}
@@ -262,6 +292,7 @@ jobs:
           fi
           python3 node/mainnet-handoff-v3.py activate
       - name: Preserve clean mainnet cycle database before publication or transfer
+        id: snapshot
         uses: actions/upload-artifact@v4
         with:
           name: mainnet-cycle-snapshot-${{ github.run_id }}
@@ -270,10 +301,48 @@ jobs:
           compression-level: 0
           retention-days: 14
       - name: Finish alternating handoff and publish only at end of slot B
+        id: finish
         run: python3 node/mainnet-handoff-v3.py finish
       - name: Replace failed pre-activation successor after durable release
         if: failure() && env.PREDECESSOR != '0'
         run: python3 node/mainnet-handoff-v3.py retry-successor
+      - name: Preserve durable sanitized job failure receipt
+        if: failure()
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          DEPS_OUTCOME: ${{ steps.dependencies.outcome }}
+          BINARY_OUTCOME: ${{ steps.binary.outcome }}
+          OBSERVER_OUTCOME: ${{ steps.observer.outcome }}
+          ACTIVATE_OUTCOME: ${{ steps.activate.outcome }}
+          SNAPSHOT_OUTCOME: ${{ steps.snapshot.outcome }}
+          FINISH_OUTCOME: ${{ steps.finish.outcome }}
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import base64,json,os,subprocess,time
+          from pathlib import Path
+          d={k.lower():os.environ.get(k,"unknown") for k in ("CHECKOUT_OUTCOME","DEPS_OUTCOME","BINARY_OUTCOME","OBSERVER_OUTCOME","ACTIVATE_OUTCOME","SNAPSHOT_OUTCOME","FINISH_OUTCOME")}
+          for name in ("dependency","binary"):
+              p=Path("evidence/"+name+"-exit-code.txt")
+              if p.exists():
+                  value=p.read_text().strip()
+                  if value.isdigit():d[name+"_exit_code"]=int(value)
+          run,repo,campaign=os.environ["GITHUB_RUN_ID"],os.environ["GITHUB_REPOSITORY"],os.environ["CAMPAIGN"]
+          d.update(run=run,chainId=7333,configSha=os.environ["GITHUB_SHA"],epoch=time.time(),note="Sanitized step outcomes; detailed watchdog phase receipt if available.")
+          name=f"mainnet-job-failure-{run}"
+          Path("evidence/"+name+".json").write_text(json.dumps(d,indent=2)+"\n")
+          branch="handoff-evidence-"+campaign
+          def api(*args):return subprocess.run(["gh","api",*args],capture_output=True,text=True,timeout=15)
+          try:
+              ref=f"repos/{repo}/git/ref/heads/{branch}"
+              present=api(ref)
+              if present.returncode and "404" in present.stderr:api("-X","POST",f"repos/{repo}/git/refs","-f","ref=refs/heads/"+branch,"-f","sha="+os.environ["GITHUB_SHA"])
+              envelope={"repository":repo,"campaign":campaign,"run":run,"data":d}
+              data=base64.b64encode((json.dumps(envelope,sort_keys=True)+"\n").encode()).decode()
+              result=api("-X","PUT",f"repos/{repo}/contents/handoff-evidence/{name}.json","-f","branch="+branch,"-f","message=Record sanitized failure "+run,"-f","content="+data)
+              print("Durable job failure receipt published",result.returncode==0)
+          except Exception as e:print("Failure receipt retained for workflow artifact",type(e).__name__)
+          PY
       - name: Stop runtime and remove private configuration
         if: always()
         run: |
@@ -291,6 +360,20 @@ jobs:
           path: evidence/
           if-no-files-found: warn
           retention-days: 30
+  mainnet-watchdog-root-retry:
+    needs: [mainnet-startup]
+    if: ${{ always() && needs.mainnet-startup.result == 'failure' && github.ref == 'refs/heads/mainnet-transaction-journal-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dispatch bounded safe pre-serving watchdog recovery
+        run: python3 node/mainnet-watchdog-retry-v1.py
   mainnet-signer-preflight:
     if: (github.event_name == 'workflow_dispatch' && inputs.profile == 'mainnet-signer-preflight') || (github.event_name == 'push' && github.event.head_commit.message == 'Verify designated production node signer for mainnet launch preparation' || github.event_name == 'push' && github.event.head_commit.message == 'Verify existing production and validator credentials') || (github.event_name == 'push' && github.event.head_commit.message == 'Qualify replacement validator credential and build genesis-fixed Nitro')
     runs-on: ubuntu-latest

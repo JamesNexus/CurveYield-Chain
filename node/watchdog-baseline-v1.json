@@ -1,0 +1,33 @@
+{
+  "mode": "testing",
+  "testing_multiplier": 2,
+  "production_multiplier": 4,
+  "baseline_evidence": {
+    "startup_run": 51221950048,
+    "startup_active_elapsed_seconds": 291.07642889022827,
+    "init_seconds_upper_bound": 218,
+    "activation_until_active_seconds_upper_bound": 34,
+    "handoff_run": 49776013514,
+    "checkpoint_to_release_seconds_upper_bound": 611,
+    "notes": "Old one-minute heartbeat provides enclosing-stage upper bounds, not precise durations for unobserved actions. Future successful stage telemetry must supersede these provisional upper bounds."
+  },
+  "stage_seconds": {
+    "Download compatible published snapshot": 70,
+    "Receipt-derived mainnet observer readiness": 20,
+    "Verify restored published checkpoint against parent": 94,
+    "Recover durable journal": 34,
+    "Active authorized Nitro and BoLD readiness": 34,
+    "Start public RPC origin": 35
+  },
+  "phase_seconds": {
+    "init": 218,
+    "activate": 34,
+    "finish": 611
+  },
+  "legacy_bounds_seconds": {
+    "Active local node health": 60,
+    "Explicit native batch publication": 1200,
+    "Slot B published final head": 1200,
+    "Recover canonical checkpoint before handoff": 611
+  }
+}

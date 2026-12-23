@@ -5,7 +5,8 @@ Uses the existing testnet handoff transport/checkpoint/receipt helpers.
 No testnet credentials, test transaction driver, or disposable parent.
 Actual execution is explicitly dispatched after deployment; never on push.
 """
-import atexit, base64, copy, datetime, hashlib, importlib.util, json, os, pathlib, re, shutil, socket, subprocess, sys, threading, time
+import atexit, base64, copy, datetime, hashlib, importlib.util, json, os, pathlib, re, shutil, signal, socket, subprocess, sys, threading, time
+import urllib.request
 from eth_account import Account
 from eth_abi import decode, encode
 from eth_utils import keccak, to_checksum_address
@@ -59,17 +60,35 @@ NITRO_IMAGE="offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d1
 
 def addr(x): return prepare.address(x)
 # Observe existing calls only. No additional blockchain RPC requests.
-HEARTBEAT={"stage":"startup","stage_since":time.time()}
+WATCHDOG_POLICY=json.loads((HERE/"watchdog-baseline-v1.json").read_text())
+watchdog_policy=load_module("watchdog_policy",HERE/"mainnet-watchdog-v1.py")
+HEARTBEAT={"stage":"startup","stage_since":time.time(),"group_since":time.time(),"progress_since":time.time(),"serving":False,"phase":"init","phase_started":time.time(),"stage_events":[]}
 HEARTBEAT_LOCK=threading.Lock()
+WATCHDOG_TRIP={}
 original_rpc=h.rpc
 
 def heartbeat_update(**values):
     with HEARTBEAT_LOCK: HEARTBEAT.update(values)
 
 def heartbeat_stage(label):
+    event=None
     with HEARTBEAT_LOCK:
         if HEARTBEAT["stage"]!=label:
-            HEARTBEAT.update(stage=label,stage_since=time.time())
+            now=time.time()
+            prior=HEARTBEAT["stage"]
+            group_changed=watchdog_policy.group(prior)!=watchdog_policy.group(label)
+            event={"from":prior,"to":label,"elapsed_seconds":round(now-HEARTBEAT["stage_since"],3),"epoch":now}
+            events=(HEARTBEAT["stage_events"]+[event])[-256:]
+            serving=HEARTBEAT["serving"] or label=="Active local node health"
+            limit,source=watchdog_policy.budget(WATCHDOG_POLICY,HEARTBEAT["phase"],label,serving)
+            HEARTBEAT.update(stage=label,stage_since=now,progress_since=now,serving=serving,
+                stage_events=events,watchdog_seconds=limit,watchdog_basis=source)
+            if group_changed: HEARTBEAT["group_since"]=now
+    if event is not None:
+        print("Stage",event["to"],"previous seconds",event["elapsed_seconds"],"watchdog",limit,source,flush=True)
+        E.mkdir(parents=True,exist_ok=True)
+        with (E/"mainnet-stage-timings.jsonl").open("a") as stream:
+            stream.write(json.dumps(event,separators=(",",":"))+"\n")
 
 def observed_rpc(url,method,params=()):
     try:
@@ -191,6 +210,20 @@ def fail_wait(label,reason):
     persist_diagnostics(state)
     raise SystemExit(label+": "+reason)
 
+def bounded_clean_stop():
+    # Fail closed rather than waiting indefinitely or snapshotting an unclean DB.
+    heartbeat_stage("Graceful Nitro shutdown")
+    try:
+        subprocess.run(["docker","stop","--signal","SIGINT","--time","68",h.NODE],check=True,timeout=75)
+        status=json.loads(subprocess.check_output(["docker","inspect","--format","{{json .State}}",h.NODE],text=True,timeout=8))
+        if status["Running"] or status["OOMKilled"] or status["ExitCode"]!=0:
+            fail_wait("Graceful Nitro shutdown","Nitro did not shut down cleanly; snapshot refused")
+        subprocess.run(["docker","rm",h.NODE],check=True,timeout=8)
+    except (subprocess.TimeoutExpired,subprocess.CalledProcessError,OSError,ValueError,KeyError):
+        fail_wait("Graceful Nitro shutdown","Bounded shutdown failed; snapshot refused")
+
+h.clean_stop=bounded_clean_stop
+
 def persist_diagnostics(state):
     # Never publish raw or redacted free-form Nitro messages to the public repo.
     # Only machine-derived categories, state fields and provider usage survive
@@ -240,15 +273,132 @@ def heartbeat_loop(phase,stop):
             print("Heartbeat unavailable:",type(exc).__name__,flush=True)
         stop.wait(max(0,60-(time.monotonic()-started)))
 
+WATCHDOG_PROFILE_BRANCH="mainnet-watchdog-profile-v1"
+WATCHDOG_PROFILE_PATH="node/watchdog-latest-success.json"
+
+def watchdog_api(*args):
+    return json.loads(subprocess.check_output(["gh","api",*args],text=True,
+        stderr=subprocess.PIPE,timeout=10))
+
+def refresh_watchdog_policy():
+    global WATCHDOG_POLICY
+    try:
+        item=watchdog_api("-X","GET",f"repos/{REPO}/contents/{WATCHDOG_PROFILE_PATH}","-f","ref="+WATCHDOG_PROFILE_BRANCH)
+        profile=json.loads(base64.b64decode(item["content"]))
+        if profile.get("repository")!=REPO: raise ValueError("profile repository mismatch")
+        WATCHDOG_POLICY=watchdog_policy.calibrated(WATCHDOG_POLICY,profile)
+        print("Watchdog baseline verified live run",profile["run"],flush=True)
+    except Exception as error:
+        print("Watchdog retained proven baseline",type(error).__name__,flush=True)
+
+def save_live_watchdog_profile(profile):
+    # A tiny pointer, not a database, and never credential or transaction data.
+    path=E/"mainnet-live-watchdog-profile.json"
+    path.write_text(json.dumps(profile,indent=2)+"\n")
+    try:
+        ref=f"repos/{REPO}/git/ref/heads/{WATCHDOG_PROFILE_BRANCH}"
+        try: watchdog_api(ref)
+        except subprocess.CalledProcessError as exc:
+            if "404" not in (exc.stderr or ""): raise
+            watchdog_api("-X","POST",f"repos/{REPO}/git/refs","-f","ref=refs/heads/"+WATCHDOG_PROFILE_BRANCH,"-f","sha="+os.environ["GITHUB_SHA"])
+        endpoint=f"repos/{REPO}/contents/{WATCHDOG_PROFILE_PATH}"
+        args=["-X","PUT",endpoint,"-f","branch="+WATCHDOG_PROFILE_BRANCH,"-f","message=Record verified live watchdog profile "+RUN,
+              "-f","content="+base64.b64encode((json.dumps(profile,sort_keys=True)+"\n").encode()).decode()]
+        try:
+            prior=watchdog_api("-X","GET",endpoint,"-f","ref="+WATCHDOG_PROFILE_BRANCH)
+            args+=["-f","sha="+prior["sha"]]
+        except subprocess.CalledProcessError as exc:
+            if "404" not in (exc.stderr or ""): raise
+        watchdog_api(*args)
+        print("Persisted verified live timing profile",RUN,flush=True)
+    except Exception as error:
+        print("Timing profile retained in workflow evidence",type(error).__name__,flush=True)
+
+def verify_public_origin():
+    try:
+        with urllib.request.urlopen("https://rpc.curveyield.org/health",timeout=4) as response:
+            data=json.load(response)
+        if data.get("status")=="ready" and data.get("writeReady",True) and int(data["chainId"],16)==7333:
+            return True
+    except (OSError,ValueError,KeyError): pass
+    return None
+
+def record_live_watchdog_profile():
+    init_path=E/f"mainnet-phase-init-success-{RUN}.json"
+    if not init_path.exists(): return
+    init=json.loads(init_path.read_text())
+    with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
+    activate_events=observed["stage_events"]+[{"from":observed["stage"],"elapsed_seconds":time.time()-observed["stage_since"]}]
+    init_events=init["stage_events"]+[{"from":init["stage"],"elapsed_seconds":init["current_stage_elapsed_seconds"]}]
+    profile={"repository":REPO,"chainId":7333,"run":RUN,"configSha":os.environ["GITHUB_SHA"],"publicVerified":True,
+             "events":init_events+activate_events,"phase_seconds":{"init":init["phase_duration_seconds"],"activate":time.time()-observed["phase_started"]}}
+    save_live_watchdog_profile(profile)
+
+class StageWatchdogExpired(BaseException):
+    pass
+
+def stage_watchdog(stop):
+    while not stop.wait(1):
+        with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
+        phase,label=observed["phase"],observed["stage"]
+        limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,phase,label,observed["serving"])
+        stamp=observed["group_since"] if watchdog_policy.group(label)=="Recover durable journal" else observed["progress_since"]
+        age=time.time()-stamp
+        if age>limit:
+            WATCHDOG_TRIP.update(stage=label,elapsed_seconds=round(age,3),limit_seconds=limit,basis=basis)
+            os.kill(os.getpid(),signal.SIGUSR1)
+            return
+
+def phase_receipt(phase,outcome,reason):
+    with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
+    try: state=diagnostic_state(observed["stage"],save=False)
+    except BaseException as exc: state={"epoch":time.time(),"diagnostic_error":type(exc).__name__}
+    state["nitro_events"]=[{"categories":x["categories"]} for x in state.get("nitro_events",[])]
+    data={**state,**observed,"phase":phase,"outcome":outcome,"reason":reason,
+          "watchdog_trip":dict(WATCHDOG_TRIP),"restart_disposition":watchdog_policy.termination_disposition(phase,observed["stage"],observed["serving"]),
+          "configSha":os.environ["GITHUB_SHA"],"run":RUN,"chainId":7333,"phase_duration_seconds":time.time()-observed["phase_started"],"current_stage_elapsed_seconds":time.time()-observed["stage_since"]}
+    E.mkdir(parents=True,exist_ok=True)
+    name=f"mainnet-phase-{phase}-{outcome}-{RUN}"
+    (E/(name+".json")).write_text(json.dumps(data,indent=2)+"\n")
+    # Publish an immutable sanitized receipt with a bounded child process;
+    # the workflow artifact is the fallback if GitHub publication is unavailable.
+    try:
+        p=subprocess.run([sys.executable,str(__file__),"heartbeat-publish"],input=json.dumps({"name":name,"data":data}),
+                         text=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=20)
+        print("Durable phase receipt",phase,outcome,"published",p.returncode==0,flush=True)
+    except Exception as exc:
+        print("Durable phase receipt artifact fallback",type(exc).__name__,flush=True)
+
 def run_with_heartbeat(phase,action):
+    refresh_watchdog_policy()
+    heartbeat_update(phase=phase,phase_started=time.time())
     heartbeat_stage(phase)
     stop=threading.Event()
     thread=threading.Thread(target=heartbeat_loop,args=(phase,stop),daemon=True)
-    thread.start()
-    try: return action()
+    watchdog=threading.Thread(target=stage_watchdog,args=(stop,),daemon=True)
+    previous=signal.getsignal(signal.SIGUSR1)
+    def trip(signum,frame): raise StageWatchdogExpired("Measured stage watchdog expired")
+    signal.signal(signal.SIGUSR1,trip)
+    thread.start();watchdog.start()
+    try:
+        result=action()
+    except BaseException as exc:
+        stop.set()
+        reason=type(exc).__name__
+        if isinstance(exc,StageWatchdogExpired) or isinstance(exc,SystemExit) and any(x in str(exc).lower() for x in ("deadline","timeout","listener unavailable","bounded recovery")):
+            reason="watchdog_or_bounded_timeout"
+        phase_receipt(phase,"failure",reason)
+        if isinstance(exc,StageWatchdogExpired):
+            raise SystemExit("Measured stage watchdog expired; evidence preserved")
+        raise
+    else:
+        stop.set()
+        phase_receipt(phase,"success","phase completed")
+        return result
     finally:
         stop.set()
-        # Never delay the production lifecycle waiting for diagnostics.
+        watchdog.join(timeout=1.5)
+        signal.signal(signal.SIGUSR1,previous)
 
 def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress=False,timeout=20*60):
     heartbeat_stage(label)
@@ -271,6 +421,7 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
             return
         if last_head is None or head>last_head:
             last_head=head
+            heartbeat_update(progress_since=time.time())
             deadline=min(job_deadline,now+timeout)
             print(label+": local child progress",head,flush=True)
     while time.monotonic()<deadline:
@@ -282,7 +433,9 @@ def mainnet_wait(label,check,tick=lambda:None,pause=5,ports=(4000,8450),progress
                 raise ConnectionRefusedError("Local RPC listener unavailable")
             local_failed_since=None
             value=check()
-            if value is not None: return value
+            if value is not None:
+                heartbeat_update(progress_since=time.time())
+                return value
             failures=0
         except SystemExit:
             state=diagnostic_state(label)
@@ -344,7 +497,9 @@ def pull_image(image):
                         raise
                     delay=max(delay,requested)
             print(f"Pinned image pull retry {attempt}/4; {'registry cooldown' if limited else 'transient backoff'} {delay}s",flush=True)
+            if limited: heartbeat_update(rate_limit_cooldown_until=time.time()+delay,rate_limit_reason="registry_rate_limit")
             time.sleep(delay)
+            if limited: heartbeat_update(rate_limit_cooldown_until=0)
 
 def start_parent():
     # One parent router for Nitro and the existing handoff helpers.
@@ -984,6 +1139,7 @@ def activate():
         target=h.block_ref(h.num(CHILD,"eth_blockNumber"))
         if not target or target["number"]<request["snapshot"]["block"]["number"]:
             raise SystemExit("Publication target is behind the recovered snapshot")
+        record("mainnet-forced-publication-started",{"source":request["source"],"target":target})
         h.clean_stop()
         runtime(True,flush=True)
         mainnet_wait("Explicit publication restored target",lambda:snapshot_matches({"block":target}),timeout=60)
@@ -1007,6 +1163,8 @@ def activate():
     heartbeat_stage("Start public RPC origin")
     stop_origin=start_origin(tunnel_token)
     del tunnel_token
+    mainnet_wait("Verify public RPC ready",verify_public_origin,ports=(8450,),timeout=60)
+    record_live_watchdog_profile()
     while elapsed()<DISPATCH_MINUTE*60:
         mainnet_wait("Active local node health",identity,ports=(8450,),timeout=60)
         time.sleep(10)
