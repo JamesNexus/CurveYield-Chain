@@ -236,7 +236,7 @@ def bounded_clean_stop():
     # Fail closed rather than waiting indefinitely or snapshotting an unclean DB.
     heartbeat_stage("Graceful Nitro shutdown")
     try:
-        subprocess.run(["docker","stop","--signal","SIGINT","--time","68",h.NODE],check=True,timeout=75)
+        subprocess.run(["docker","stop","--signal","SIGINT","--timeout","68",h.NODE],check=True,timeout=75)
         status=json.loads(subprocess.check_output(["docker","inspect","--format","{{json .State}}",h.NODE],text=True,timeout=8))
         if status["Running"] or status["OOMKilled"] or status["ExitCode"]!=0:
             fail_wait("Graceful Nitro shutdown","Nitro did not shut down cleanly; snapshot refused")

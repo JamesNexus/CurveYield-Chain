@@ -173,6 +173,11 @@ def main():
         while time.monotonic()<end:
             mode=tenure.tick()
             if mode!=state:
+                event={"run":os.environ["GITHUB_RUN_ID"],"chainId":7333,"mode":mode,"epoch":time.time(),"elapsedSeconds":round(300-(end-time.monotonic()),3)}
+                h.E.mkdir(parents=True,exist_ok=True)
+                with (h.E/"native-backup-tenure-events.jsonl").open("a") as stream:
+                    stream.write(json.dumps(event,sort_keys=True)+"\n")
+                    stream.flush()
                 print("Native backup tenure:",mode,flush=True)
                 state=mode
             time.sleep(.25)
