@@ -72,6 +72,17 @@ jobs:
               assert b.get(key)==b"committed"
               assert 0<a.pttl(key)<=10000
               print("WATCH/MULTI/EXEC conflict, success, TTL: PASS")
+              channel=key+":notification"
+              with b.pubsub() as sub:
+                  sub.subscribe(channel)
+                  ack=sub.get_message(timeout=3)
+                  assert ack and ack["type"]=="subscribe"
+                  started=time.monotonic_ns()
+                  assert a.publish(channel,b"synthetic-journal-head")>=1
+                  event=sub.get_message(timeout=3)
+                  assert event and event["type"]=="message" and event["data"]==b"synthetic-journal-head"
+                  print("SYNTHETIC_HEAD_NOTIFICATION: PASS", "delivery_ms",round((time.monotonic_ns()-started)/1e6))
+
               memory=a.info("memory")
               persistence=a.info("persistence")
               replication=a.info("replication")
@@ -81,7 +92,7 @@ jobs:
                     "RDB_STATUS",persistence.get("rdb_last_bgsave_status"),
                     "ROLE",replication.get("role"))
               assert memory.get("maxmemory_policy")=="noeviction"
-              shared="curveyield:rehearsal:cross-repo:20261223T0543"
+              shared="curveyield:rehearsal:cross-repo:20261223T0546"
               marker=b"shared-coordinator-check-v1"
               if os.environ["GITHUB_REPOSITORY"].lower()=="curveyield3/curveyield-chain":
                   if not a.set(shared,marker,nx=True,ex=900):
