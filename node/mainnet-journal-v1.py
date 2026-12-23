@@ -84,7 +84,13 @@ class Journal:
     def rpc(self, payload):
         q=urllib.request.Request(self.child,data=json.dumps(payload,separators=(",",":")).encode(),
                                  headers={"Content-Type":"application/json"})
-        with urllib.request.urlopen(q,timeout=25) as r:
+        timeout=25
+        deadline=getattr(self,"recovery_deadline",None)
+        if deadline is not None:
+            remaining=deadline-time.monotonic()
+            if remaining<=0: raise JournalError("Journal recovery exceeded 68-second deadline")
+            timeout=min(timeout,remaining)
+        with urllib.request.urlopen(q,timeout=timeout) as r:
             return json.load(r)
 
     def public_read(self,payload):
@@ -228,10 +234,49 @@ class Journal:
         self.accept(v,r)
         print("Recovered signed transaction "+v["hash"],flush=True)
 
-    def recover(self):
-        # Existing snapshot/published receipts are checked, not re-submitted.
-        for v in self.entries: self.recover_entry(v)
-        print("Journal recovery complete; accepted transaction receipts reconciled",flush=True)
+    def recover(self, progress=None, seconds=68):
+        # The local node already supports JSON-RPC batches. Reconcile receipts
+        # for accepted entries in bounded read-only groups; the existing
+        # per-entry path is unchanged for missing or non-accepted entries.
+        total=len(self.entries)
+        self.recovery_deadline=time.monotonic()+seconds
+        def check_deadline():
+            if time.monotonic()>=self.recovery_deadline:
+                raise JournalError("Journal recovery exceeded 68-second deadline")
+        try:
+            if progress is not None: progress(0,total)
+            for offset in range(0,total,16):
+                check_deadline()
+                group=self.entries[offset:offset+16]
+                accepted={i:v for i,v in enumerate(group,1) if v["state"]=="accepted"}
+                cached={}
+                if accepted:
+                    result=self.rpc([{"jsonrpc":"2.0","id":i,"method":"eth_getTransactionReceipt",
+                                      "params":[v["hash"]]} for i,v in accepted.items()])
+                    if isinstance(result,list):
+                        for item in result:
+                            if not isinstance(item,dict) or item.get("id") not in accepted or item["id"] in cached:
+                                raise JournalError("Invalid receipt batch response")
+                            if "result" not in item:
+                                raise JournalError("Journal receipt batch failed (RPC "+str(item.get("error",{}).get("code"))+")")
+                            raw=item["result"]
+                            cached[item["id"]]=None if raw is None else {k:raw.get(k) for k in ("transactionHash","blockNumber","blockHash","transactionIndex","status","contractAddress")}
+                        if cached.keys()!=accepted.keys():
+                            raise JournalError("Incomplete receipt batch response")
+                    elif not isinstance(result,dict) or "error" not in result:
+                        raise JournalError("Invalid receipt batch response")
+                    # A node that does not support batch requests uses the
+                    # original single-entry path within the same deadline.
+                for i,v in enumerate(group,1):
+                    check_deadline()
+                    receipt=cached.get(i)
+                    if receipt is not None: self.accept(v,receipt)
+                    else: self.recover_entry(v)
+                    if progress is not None: progress(offset+i,total)
+                    check_deadline()
+            print("Journal recovery complete; accepted transaction receipts reconciled",flush=True)
+        finally:
+            self.recovery_deadline=None
 
     def write(self,r):
         try:
