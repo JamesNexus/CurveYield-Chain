@@ -77,15 +77,20 @@ def main():
         h.runtime(False)
         h.mainnet_wait("Backup observer identity",h.identity,timeout=90)
         h.mainnet_wait("Backup exact snapshot checkpoint",lambda:h.snapshot_matches(manifest),timeout=60)
-        h.mainnet_wait("Backup full native parent synchronization",lambda:h.match(result["published"]),progress=True,timeout=90)
+        h.mainnet_wait("Backup full native parent synchronization",lambda:h.match(result["published"]),progress=True,timeout=360)
         journal=h.journal_module.Journal(h.CHILD,h.T,read_only=True,canonical_remote="https://github.com/curveyield3/CurveYield-Chain.git")
         journal.recover(verify_only=True,seconds=68)
         canonical=h.canonical()
         if not canonical or canonical["block"]["number"]<152:raise SystemExit("Backup canonical head not established")
         report={"status":"READ_ONLY_READY","chainId":7333,"checkpoint":canonical["block"],"parentBatchCount":canonical["parentBatchCount"],"journalEntries":len(journal.entries),"journalHead":journal.head,"writeAuthority":False,"publicRpc":False}
+        # A successful observer may preserve its approved database roots,
+        # never keys, environment, or the separate transaction journal.
+        h.h.SNAP=h.E/"backup-verified-snapshot"
+        fresh=h.capture_cycle_snapshot()
+        if fresh["block"]!=canonical["block"]:raise SystemExit("Read-only snapshot head changed before clean stop")
+        report["snapshot"]={"block":fresh["block"],"sha256":fresh["sha256"],"bytes":fresh["bytes"],"configSha":fresh["configSha"]}
         (h.E/"backup-observer-receipt.json").write_text(json.dumps(report,indent=2)+"\n")
-        print("READ_ONLY_READY: exact native checkpoint and existing authoritative journal verified",flush=True)
-        h.h.clean_stop()
+        print("READ_ONLY_READY: exact native checkpoint, authoritative journal and clean snapshot verified",flush=True)
     finally:
         try: classified_observer_diagnostics()
         except (OSError,ValueError,subprocess.SubprocessError): print("Observer diagnostic receipt unavailable",flush=True)
