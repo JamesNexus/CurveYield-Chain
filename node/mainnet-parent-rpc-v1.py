@@ -64,8 +64,24 @@ def reply(request, code, message):
 # SequencerInbox destination and does not cap the independently priced base fee.
 BATCH_INBOX=bytes.fromhex("d5ad6ca18c956772bf98d20b46d662d0b410d765")
 BATCH_TIP_MAX_WEI=100000
+# Arbitrum One native fee floor getter (ArbGasInfo). No transaction data
+# is included in these read-only queries.
+ARB_GAS_INFO="0x000000000000000000000000000000000000006c"
+def read_batch_fee_snapshot(router):
+    query={"jsonrpc":"2.0","id":1}
+    header=router.one(query,"eth_getBlockByNumber",["latest",False]).get("result")
+    if not isinstance(header,dict):raise ValueError("parent header unavailable")
+    block=header.get("number");base=header.get("baseFeePerGas")
+    if not isinstance(block,str) or not re.fullmatch(r"0x[0-9a-fA-F]+",block):
+        raise ValueError("parent block unavailable")
+    if not isinstance(base,str) or not re.fullmatch(r"0x[0-9a-fA-F]+",base):
+        raise ValueError("parent base fee unavailable")
+    floor=router.one(query,"eth_call",[{"to":ARB_GAS_INFO,"data":"0xf918379a"},block]).get("result")
+    if not isinstance(floor,str) or not re.fullmatch(r"0x[0-9a-fA-F]{64}",floor) or int(floor,16)<=0:
+        raise ValueError("parent minimum unavailable")
+    return int(floor,16),int(base,16)
 
-def reject_excess_batch_tip(request):
+def reject_excess_batch_tip(request,read_fee=None):
     if request.get("method")!=WRITE:
         return None
     try:
@@ -82,6 +98,17 @@ def reject_excess_batch_tip(request):
         # their separate priority fee is not explicitly bounded.
         if not typed or "maxPriorityFeePerGas" not in decoded or int(decoded["maxPriorityFeePerGas"])>BATCH_TIP_MAX_WEI:
             return reply(request,-32602,"Batch priority fee exceeds configured 100000 wei maximum")
+        if read_fee is not None:
+            try:
+                floor,base=read_fee()
+                cap=floor*105//100
+                fee=int(decoded["maxFeePerGas"])
+                if type(floor) is not int or type(base) is not int or floor<=0 or base<0:
+                    raise ValueError("fee policy unavailable")
+            except Exception:
+                return reply(request,-32002,"Batch deferred: verified parent fee data unavailable")
+            if base>cap or fee>cap or fee<base:
+                return reply(request,-32002,"Batch deferred: dynamic parent fee ceiling")
         return None
     except Exception:
         # Never include signed bytes, calldata, or a traceback in a log or response.
@@ -90,8 +117,8 @@ def reject_excess_batch_tip(request):
 def tip_policy_selftest():
     import rlp
     # Synthetic envelopes only; no private/operational signing material or network access.
-    def envelope(tip,to=BATCH_INBOX):
-        fields=[42161,0,tip,1000000000,200000,to,0,b"",[],0,1,1]
+    def envelope(tip,to=BATCH_INBOX,maxfee=1000000000):
+        fields=[42161,0,tip,maxfee,200000,to,0,b"",[],0,1,1]
         return {"id":1,"method":WRITE,"params":["0x02"+rlp.encode(fields).hex()]}
     assert reject_excess_batch_tip(envelope(0)) is None
     assert reject_excess_batch_tip(envelope(100000)) is None
@@ -102,7 +129,15 @@ def tip_policy_selftest():
     assert reject_excess_batch_tip({"method":WRITE,"params":["0x"+rlp.encode(legacy).hex()]}) is not None
     assert reject_excess_batch_tip({"method":WRITE,"params":["0x1234"]}) is not None
     assert reject_excess_batch_tip({"method":"eth_blockNumber","params":[]}) is None
-    print("8 batch tip policy cases passed; no network calls or production signatures.")
+    floor=lambda:(20_000_000,20_500_000)
+    assert reject_excess_batch_tip(envelope(100000,maxfee=21_000_000),floor) is None
+    assert reject_excess_batch_tip(envelope(100000,maxfee=21_000_001),floor) is not None
+    assert reject_excess_batch_tip(envelope(0,maxfee=20_499_999),floor) is not None
+    assert reject_excess_batch_tip(envelope(0,maxfee=21_000_000),lambda:(20_000_000,21_000_001)) is not None
+    assert reject_excess_batch_tip(envelope(0,maxfee=31_500_000),lambda:(30_000_000,31_500_000)) is None
+    assert reject_excess_batch_tip(envelope(0,maxfee=20_000_000),lambda:(0,20_000_000)) is not None
+    assert reject_excess_batch_tip(envelope(0,to=bytes([17])*20,maxfee=50_000_000),lambda:(_ for _ in ()).throw(ValueError())) is None
+    print("15 batch fee policy cases passed; no network calls or production signatures.")
 
 def rate_error(response):
     err=response.get("error") or {}
@@ -115,6 +150,23 @@ def quota_error(response):
     err=response.get("error") or {}
     msg=str(err.get("message","")).lower()
     return any(x in msg for x in ("monthly free request limit","monthly request quota","monthly quota","monthly limit","quota exhausted","quota exceeded","credits exhausted","insufficient credits","request units exhausted"))
+
+def archive_error(response):
+    err=response.get("error") or {}
+    msg=str(err.get("message","")).lower()
+    return any(x in msg for x in ("archive","historical state","missing trie node","missing historical data","historical data"))
+
+def historical_call(request):
+    params=request.get("params") or []
+    return (request.get("method")=="eth_call" and len(params)>=2
+            and isinstance(params[1],str) and bool(re.fullmatch(r"0x[0-9a-fA-F]+",params[1])))
+
+def archive_candidates(eligible,request,deadline):
+    if not historical_call(request):return eligible
+    archives=[(p,cost) for p,cost in eligible
+              if (p.name=="tenderly-archive" or p.kind=="blockpi")
+              and max(p.cool,p.next_send)<deadline-1]
+    return sorted(archives,key=lambda pair:pair[0].name!="tenderly-archive") if archives else eligible
 
 def retryable(response):
     err=response.get("error") or {}
@@ -133,8 +185,9 @@ def size_multiplier(method, size):
     return max(1,(size+threshold-1)//threshold)
 
 class Endpoint:
-    def __init__(self,name,url,kind,primary=True):
+    def __init__(self,name,url,kind,primary=True,read_only=False):
         self.name,self.url,self.kind,self.primary=name,url,kind,primary
+        self.read_only=read_only
         self.calls,self.units,self.batch=(
             (8 if SLOT==1 else 7,1500,750) if kind=="blockpi" else
             (9,180,2) if kind=="drpc" else (2,2,1))
@@ -170,6 +223,7 @@ class Endpoint:
 
     def price(self,r):
         m=r["method"]
+        if self.read_only and m==WRITE:return None
         if m in self.unsupported: return None
         if self.kind=="drpc":
             # The Arbitrum dRPC reference documents the block-number form.
@@ -378,6 +432,18 @@ class Router:
             if identity in seen: continue
             seen.add(identity)
             self.endpoints.append(Endpoint(name,url,kind,primary))
+        # Independently tested public parent read endpoints. Tenderly alone
+        # passed the historical inbox state call in the nine-provider probe.
+        # They must never receive signed parent transaction envelopes.
+        for name,url in (
+            ("tenderly-archive","https://arbitrum.gateway.tenderly.co"),
+            ("drpc-public","https://arbitrum.drpc.org"),
+            ("1rpc","https://public.1rpc.io/arb"),
+            ("blockreq","https://arbitrum-one-rpc.blockreq.com/v1/rpc/public"),
+        ):
+            if url.rstrip("/") not in seen:
+                seen.add(url.rstrip("/"))
+                self.endpoints.append(Endpoint(name,url,"public",False,read_only=True))
         self.cursor=0
         self.last_summary=time.monotonic()
         self.pending=[]
@@ -567,7 +633,7 @@ class Router:
                     chosen=None
                     # Alternate reads across all eligible providers, including publicnode.
                     # Keep existing write ordering and exact signed-byte handling.
-                    candidates=sorted(eligible,key=lambda pair:not pair[0].primary) if t.request["method"]==WRITE else eligible
+                    candidates=sorted(eligible,key=lambda pair:not pair[0].primary) if t.request["method"]==WRITE else archive_candidates(eligible,t.request,t.until)
                     for p,cost in candidates:
                         if p.busy or now<max(p.cool,p.next_send): continue
                         calls,units=p.remaining(now)
@@ -673,7 +739,7 @@ class Router:
                 t.last=r or reply(t.original,-32002,"Parent upstream unavailable")
                 if r is None or (r.get("error") or {}).get("code") not in (-32601,-32602):
                     t.transient_seen=True
-                if r is not None and (r.get("error") or {}).get("code")==-32601:
+                if r is not None and (r.get("error") or {}).get("code")==-32601 and not archive_error(r):
                     p.unsupported.add(t.request["method"])
                 # A read gets at most one attempt at each provider per request.
                 # Preserve the existing same-bytes write retry policy.
@@ -715,7 +781,8 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             work=[]
             for r in requests:
-                rejected=reject_excess_batch_tip(r)
+                fee_reader=(lambda:read_batch_fee_snapshot(router)) if os.environ.get("CURVEYIELD_DYNAMIC_FEE_CAP")=="1" else None
+                rejected=reject_excess_batch_tip(r,read_fee=fee_reader)
                 handler=(lambda _r, result=rejected: result) if rejected is not None else special(r)
                 work.append((r,handler,None if handler else router.submit(split_logs(r))))
             out=[]
@@ -762,3 +829,4 @@ if __name__=="__main__":
 # Restore ordinary service after bounded publication shutdown failure; no new posting request.
 
 # Owner-approved funded batch publication; observer-only receipt preflight and original fee policy.
+
