@@ -159,14 +159,17 @@ class Endpoint:
         self.total_http+=1
 
     def limited(self,now,retry_after):
-        while self.rate_events and now-self.rate_events[0]>=120: self.rate_events.popleft()
+        while self.rate_events and now-self.rate_events[0]>=1800: self.rate_events.popleft()
         self.rate_events.append(now)
         # Stack every rate-limit response: 1.0, 0.9, 0.81, 0.729, ...
         # One event per upstream envelope, not one per duplicate error item.
         self.rate_limit_events+=1
         self.send_rate*=0.9
         self.next_send=max(self.next_send,now+1.0/self.send_rate)
-        self.cool=max(self.cool,now+max(10,retry_after))
+        # Consecutive 429s in the recent window extend the cooldown instead of
+        # immediately sending another request. Retain provider-directed Retry-After.
+        backoff=min(480,60*2**min(len(self.rate_events)-1,3))
+        self.cool=max(self.cool,now+max(backoff,retry_after))
         print(self.name,"rate-limited; cooling","seconds",round(self.cool-now),
               "http_requests_per_second",round(self.send_rate,6),
               "rate_limit_events",self.rate_limit_events,flush=True)
