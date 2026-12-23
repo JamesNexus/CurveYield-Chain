@@ -318,10 +318,19 @@ def verify_public_origin():
     try:
         with urllib.request.urlopen("https://rpc.curveyield.org/health",timeout=4) as response:
             data=json.load(response)
-        if data.get("status")=="ready" and data.get("writeReady",True) and int(data["chainId"],16)==7333:
-            return True
-    except (OSError,ValueError,KeyError): pass
-    return None
+        if not isinstance(data,dict) or data.get("status")!="ready":
+            return False,"health_not_ready"
+        if not data.get("writeReady",True):
+            return False,"write_not_ready"
+        if int(data["chainId"],16)!=7333:
+            return False,"chain_id_mismatch"
+        return True,"ready"
+    except urllib.error.HTTPError as error:
+        return False,"http_"+str(error.code)
+    except (OSError,TimeoutError):
+        return False,"transport_or_timeout"
+    except (ValueError,KeyError,TypeError):
+        return False,"invalid_health_response"
 
 def record_live_watchdog_profile():
     init_path=E/f"mainnet-phase-init-success-{RUN}.json"
@@ -1163,10 +1172,23 @@ def activate():
     heartbeat_stage("Start public RPC origin")
     stop_origin=start_origin(tunnel_token)
     del tunnel_token
-    mainnet_wait("Verify public RPC ready",verify_public_origin,ports=(8450,),timeout=60)
-    record_live_watchdog_profile()
+    # Local chain integrity/authority remains mandatory. A public-route outage
+    # must not tear down an otherwise healthy, journal-backed node.
+    public_ready=None
+    verified_profile=False
+    next_public_probe=0
     while elapsed()<DISPATCH_MINUTE*60:
         mainnet_wait("Active local node health",identity,ports=(8450,),timeout=60)
+        if time.monotonic()>=next_public_probe:
+            ready,reason=verify_public_origin()
+            if ready!=public_ready:
+                record("mainnet-public-rpc-"+("ready" if ready else "unavailable")+"-"+str(time.time_ns()),
+                       {"ready":ready,"localNodeHealthy":True,"reason":reason,"elapsedSeconds":elapsed()})
+                public_ready=ready
+            if ready and not verified_profile:
+                record_live_watchdog_profile()
+                verified_profile=True
+            next_public_probe=time.monotonic()+30
         time.sleep(10)
     heartbeat_stage("Recover canonical checkpoint before handoff")
     dispatch_at=time.time()
