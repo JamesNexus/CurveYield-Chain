@@ -1,0 +1,110 @@
+name: Native demo standby rehearsal
+on:
+  push:
+    branches: [native-demo-ha-candidate]
+    paths: ['.github/workflows/native-demo-standby-v1.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsed-demo:
+    if: github.repository == 'JamesNexus/CurveYield-Chain' && github.ref_name == 'native-demo-ha-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NITRO_NODE_VERSION: offchainlabs/nitro-node:v3.12.4-960ca0a@sha256:bb490fc886460c57f8d10f0cd8df9fc2180ba790583f0c35d89302d954218017
+      COMPOSE_PROJECT_NAME: nitro-testnode
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: OffchainLabs/nitro-testnode
+          ref: d46fe1bfe6dd0dbc2e27dcc6d0dc559a248433f5
+          path: nitro-testnode
+          persist-credentials: false
+      - name: Start isolated upstream demo only
+        timeout-minutes: 18
+        working-directory: nitro-testnode
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/evidence"
+          set +e
+          timeout 950 ./test-node.bash --init --redundantsequencers 1 --no-simple --no-tokenbridge --no-l2-traffic --no-l3-traffic --detach >"$RUNNER_TEMP/demo-start.log" 2>&1
+          rc=$?
+          set -e
+          python3 - "$rc" <<'PY'
+          import json,os,pathlib,sys
+          rc=int(sys.argv[1])
+          log=(pathlib.Path(os.environ["RUNNER_TEMP"])/"demo-start.log").read_text(errors="replace").lower()
+          classes={"registry_rate_limit":("too many requests","toomanyrequests","pull rate limit"),"registry_access":("unauthorized","denied:","manifest unknown"),"disk":("no space left on device",),"timeout":("context deadline exceeded","timed out"),"dependency":("command not found","no such file or directory"),"build":("failed to solve","failed to build")}
+          found=[k for k,patterns in classes.items() if any(p in log for p in patterns)]
+          out={"scope":"upstream disposable local demo only","exit":rc,"result":"setup_passed" if rc==0 else "setup_failed","classified_errors":found,"bounded_timeout_seconds":950}
+          pathlib.Path(os.environ["GITHUB_WORKSPACE"],"evidence","setup.json").write_text(json.dumps(out,indent=2)+"\n")
+          print(json.dumps(out))
+          PY
+          exit "$rc"
+      - name: Measure isolated native role transition
+        timeout-minutes: 4
+        working-directory: nitro-testnode
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,subprocess,time,urllib.request
+          out={"scope":"disposable upstream demo; chosen role and read availability only; no production or real-fund transactions","expected_chain":412346,"events":[]}
+          dest=pathlib.Path(os.environ["GITHUB_WORKSPACE"],"evidence","transition.json")
+          def rpc(port,method):
+              q=urllib.request.Request(f"http://127.0.0.1:{port}",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":[]}).encode(),headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(q,timeout=2) as r:return json.load(r)["result"]
+          def choose():
+              p=subprocess.run(["docker","compose","exec","-T","redis","redis-cli","--raw","GET","coordinator.chosen"],capture_output=True,text=True,timeout=3,check=True)
+              return p.stdout.strip()
+          def wait_for(role,seconds):
+              deadline=time.monotonic()+seconds
+              while time.monotonic()<deadline:
+                  try:
+                      if choose()==role:return True
+                  except (OSError,subprocess.SubprocessError):pass
+                  time.sleep(.5)
+              return False
+          primary="http://sequencer:8547"; backup="http://sequencer_b:8547"
+          try:
+              # Refuse to disrupt any node unless BOTH local endpoints prove
+              # the upstream synthetic chain identity and exact demo role.
+              assert int(rpc(8547,"eth_chainId"),16)==412346
+              assert int(rpc(8647,"eth_chainId"),16)==412346
+              assert wait_for(primary,30),"initial native primary role not established"
+              out["events"].append({"stage":"both_local_demo_nodes_ready","primary_head":int(rpc(8547,"eth_blockNumber"),16),"backup_head":int(rpc(8647,"eth_blockNumber"),16)})
+              start=time.monotonic()
+              subprocess.run(["docker","compose","kill","-s","SIGKILL","sequencer"],check=True,timeout=10,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              took=wait_for(backup,60)
+              elapsed=time.monotonic()-start
+              out["events"].append({"stage":"local_primary_crash","backup_selected":took,"elapsed_seconds":round(elapsed,3)})
+              if not took:raise RuntimeError("native demo recovery did not reach backup within 60 seconds")
+              assert int(rpc(8647,"eth_chainId"),16)==412346
+              out["events"].append({"stage":"backup_read_ready","head":int(rpc(8647,"eth_blockNumber"),16)})
+              start=time.monotonic()
+              subprocess.run(["docker","compose","start","sequencer"],check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              returned=wait_for(primary,60)
+              out["events"].append({"stage":"local_preferred_primary_return","primary_selected":returned,"elapsed_seconds":round(time.monotonic()-start,3)})
+              if not returned:raise RuntimeError("native demo handback did not select primary within 60 seconds")
+              assert int(rpc(8547,"eth_chainId"),16)==412346
+              out["events"].append({"stage":"primary_read_ready","head":int(rpc(8547,"eth_blockNumber"),16)})
+              out["result"]="scoped_native_demo_pass"
+          except Exception as e:
+              out["result"]="native_demo_not_qualified"
+              out["error_class"]=type(e).__name__
+              raise
+          finally:
+              dest.write_text(json.dumps(out,indent=2)+"\n")
+              print(json.dumps(out))
+          PY
+      - name: Dispose of local demo
+        if: always()
+        timeout-minutes: 2
+        working-directory: nitro-testnode
+        run: docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-demo-standby-receipt-${{ github.run_id }}
+          path: evidence/*.json
+          if-no-files-found: warn
+          retention-days: 30
