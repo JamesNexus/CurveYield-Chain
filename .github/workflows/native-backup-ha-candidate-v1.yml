@@ -33,7 +33,8 @@ jobs:
         run: |
           mkdir -p evidence
           python3 -m pip install --quiet eth-account==0.13.7 PyYAML==6.0.2 redis==5.2.1
-          python3 -m py_compile node/mainnet-backup-ha-v1.py node/mainnet-handoff-v3.py node/mainnet-journal-v1.py
+          python3 -m py_compile node/mainnet-backup-ha-v1.py node/mainnet-handoff-v3.py node/mainnet-journal-v1.py node/testnet-handoff-v11.py
+          python3 node/test-backup-candidate-import-v1.py -v
           python3 node/mainnet-parent-rpc-v1.py --self-test-tip
       - name: Materialize exact verified primary binary and checkpoint
         timeout-minutes: 3
