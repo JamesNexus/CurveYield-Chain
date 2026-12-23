@@ -203,3 +203,21 @@ HA design. Qualify native sequencer authority and feed plus an independent
 read-only/unsigned publication rehearsal before enabling posting on the new
 topology. The existing durable journal and parent canonical reconciliation
 remain mandatory.
+
+
+## Revised fee policy (owner approved: December 22, 2026 Pacific)
+
+This supersedes earlier floor-only wording. Maximum total EIP-1559 fee is
+`floor(Arbitrum configured minimum in wei × 105 / 100)`. The priority ceiling
+remains 100,000 wei (0.0001 gwei). At a 0.02 gwei network minimum, total
+ceiling is 0.021 gwei. A live base fee strictly above this ceiling causes
+deferral without blocking handoff; unchanged pending target carries forward.
+The actual send path must enforce the total and priority limits independently
+and fail closed if the network minimum cannot be determined. The fee
+threshold must be refreshed as the network minimum changes. No change to
+batch cadence, signer authority, queue or canonical journal guarantees.
+
+The verified 90-day two-hour grid had 9/1081 samples strictly above 0.021
+gwei (0.83% of sampled points; not a guarantee of future availability).
+The pure candidate policy's six test groups pass including boundary and
+integer-rounding checks. This is not production activation.
