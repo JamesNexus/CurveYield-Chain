@@ -1,0 +1,78 @@
+name: Backup origin connector preflight
+on:
+  push:
+    branches: [full-backup-ha-candidate-20261223]
+    paths: ['.github/workflows/backup-origin-connector-preflight-v1.yml']
+permissions:
+  contents: read
+jobs:
+  backup-origin:
+    if: github.repository == 'JamesNexus/CurveYield-Chain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify pinned tunnel connector binary
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error https://github.com/cloudflare/cloudflared/releases/download/2026.11.1/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared-mainnet"
+          printf '%s  %s\n' 97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7 "$RUNNER_TEMP/cloudflared-mainnet" | sha256sum --check --status
+          chmod 0500 "$RUNNER_TEMP/cloudflared-mainnet"
+      - name: Verify designated backup tunnel connects without serving chain RPC
+        env:
+          TUNNEL_TOKEN: ${{ secrets.MAINNET_TUNNEL_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,re,subprocess,time,urllib.request,urllib.error
+          # No blockchain process, signer, production RPC service, or credential output.
+          receipt={"scope":"backup-only connector smoke test; no sequencing or RPC origin service","token_configured":bool(os.environ.get("TUNNEL_TOKEN","").strip()),"tunnel_connected":False,"unauthenticated_request_rejected":False}
+          out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
+          proc=None
+          try:
+              if not receipt["token_configured"]:raise ValueError("credential_missing")
+              # Validate the token's own tunnel binding locally without emitting or exporting it.
+              # Only the dedicated backup tunnel is allowed to start.
+              import base64
+              raw=os.environ["TUNNEL_TOKEN"]
+              token=json.loads(base64.b64decode(raw))
+              if token.get("t")!="a721d589-e371-4070-b3ae-ac71f817a0a0":raise ValueError("backup_tunnel_binding_mismatch")
+              del token,raw
+              receipt["backup_binding_verified"]=True
+              log=pathlib.Path(os.environ["RUNNER_TEMP"])/"backup-connector.log"
+              with log.open("wb") as f:
+                  proc=subprocess.Popen([str(pathlib.Path(os.environ["RUNNER_TEMP"])/"cloudflared-mainnet"),"tunnel","--no-autoupdate","run"],stdout=f,stderr=f)
+                  deadline=time.monotonic()+40
+                  while time.monotonic()<deadline and proc.poll() is None:
+                      if "Registered tunnel connection" in log.read_text(errors="replace"):
+                          receipt["tunnel_connected"]=True
+                          break
+                      time.sleep(2)
+                  if not receipt["tunnel_connected"]:raise RuntimeError("connector_registration_not_observed")
+                  # Do not follow redirects or send service credentials.
+                  class NoRedirect(urllib.request.HTTPRedirectHandler):
+                      def redirect_request(self,*args,**kwargs):return None
+                  opener=urllib.request.build_opener(NoRedirect)
+                  try:
+                      with opener.open("https://backup-origin.curveyield.org",timeout=8) as resp: status=resp.status
+                  except urllib.error.HTTPError as exc:status=exc.code
+                  receipt["unauthenticated_status"]=status
+                  receipt["unauthenticated_request_rejected"]=status in (302,303,307,308,401,403)
+                  if not receipt["unauthenticated_request_rejected"]:raise RuntimeError("access_boundary_not_verified")
+                  receipt["status"]="backup_connector_verified"
+          except Exception as exc:
+              receipt["status"]="backup_connector_not_verified"
+              receipt["error_class"]=type(exc).__name__
+          finally:
+              if proc is not None:
+                  proc.terminate()
+                  try:proc.wait(timeout=10)
+                  except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+              (out/"backup-connector-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+              print(json.dumps(receipt,sort_keys=True))
+          if receipt["status"]!="backup_connector_verified":raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backup-connector-receipt-${{ github.run_id }}
+          path: evidence/backup-connector-receipt.json
+          if-no-files-found: warn
