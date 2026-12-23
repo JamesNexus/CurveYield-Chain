@@ -248,10 +248,35 @@ def archive_candidates(eligible,request,deadline):
         pair[0].name in ("tenderly-archive","nodies-archive","alchemy-public","thirdweb-public")
         or pair[0].kind=="blockpi"))
 
+def semantic_revert_key(method,response):
+    # An actual contract revert is not a provider availability problem.
+    # Still rotate after the first response; only independent corroboration
+    # establishes a terminal semantic result on these read-only methods.
+    if method not in ("eth_call","eth_estimateGas","eth_createAccessList"):return None
+    err=(response or {}).get("error") or {}
+    message=str(err.get("message","")).lower().strip()
+    if err.get("code") not in (3,"3") and "execution reverted" not in message:return None
+    data=err.get("data")
+    return ("revert",json.dumps(data,sort_keys=True,separators=(",",":")) if data is not None else message)
+
+def paid_plan_read_error(method,response):
+    # A provider billing restriction is not a contract execution result.
+    err=(response or {}).get("error") or {}
+    return (method=="eth_call" and err.get("code") in (-16401,"-16401")
+            and "paid plans only" in str(err.get("message","")).lower())
+
+def unsupported_eth_call(response):
+    # Provider -32000 capability response observed during live rollout.
+    # A contract revert (including its data) is not a provider capability fault.
+    err=(response or {}).get("error") or {}
+    msg=str(err.get("message","")).strip().lower()
+    return (err.get("code") in (-32000,"-32000") and not err.get("data")
+            and re.fullmatch(r"(?:the )?method eth_call (?:is )?not supported[.!]?",msg) is not None)
+
 def retryable(response):
     err=response.get("error") or {}
     msg=str(err.get("message","")).lower()
-    return rate_error(response) or err.get("code") in (-32601,-32602,-32603,-32002) or any(x in msg for x in (
+    return rate_error(response) or unsupported_eth_call(response) or err.get("code") in (-32601,-32602,-32603,-32002) or any(x in msg for x in (
         "method not supported","method not available","method disabled","methoddisabled",
         "archive","historical state","missing trie node","missing historical data",
         "block range","blockrange","logsargvlimit","response size","response too large",
@@ -506,6 +531,7 @@ class Task:
         self.until=time.monotonic()+22
         self.tried=set()
         self.public_attempts={}
+        self.semantic_votes={}
         self.last=None
         self.transient_seen=False
         self.retried_after_cooldown=False
@@ -950,6 +976,29 @@ class Router:
                 # dRPC range/result caps and free-tier timeouts are
                 # provider-specific, not terminal errors for the caller.
                 provider_rejected=(p.kind=="drpc" or (p.name=="drpc-public" and t.request["method"]!=WRITE)) and r is not None and (r.get("error") or {}).get("code") in (35,37,"37",38,40,46,48,51,29,13,1,2)
+                if paid_plan_read_error(t.request["method"],r):
+                    provider_rejected=True
+                    p.report(t.request["method"],"provider paid-plan-only restriction (-16401)")
+                # Any individual read error (or malformed read reply) rotates,
+                # even when a provider invents a new numeric error code.
+                if t.request["method"]!=WRITE and isinstance(r,dict) and ("error" in r or "result" not in r):
+                    vote=semantic_revert_key(t.request["method"],r)
+                    if vote is not None and not limited_item and not quota_error(r) and not access_unavailable:
+                        voters=t.semantic_votes.setdefault(vote,set())
+                        voters.add(p.name)
+                        if len(voters)>=2:
+                            if p.kind=="public":record_public_outcome(p,t,r,False)
+                            t.finish(r)
+                            continue
+                        # A reported semantic result did not prove that the
+                        # endpoint is down. Ask a different qualified provider
+                        # rather than penalizing it or repeating this vote.
+                        t.last=r
+                        t.tried.add(p.name)
+                        if p.kind=="public":t.public_attempts[p.name]=2
+                        self.pending.append(t)
+                        continue
+                    provider_rejected=True
                 if r is not None and not quota_error(r) and not access_unavailable and not limited_item and not provider_rejected and not retryable(r):
                     if p.kind=="public" and t.request["method"]!=WRITE:record_public_outcome(p,t,r,False)
                     if "result" in r:self.record_log_progress(t.request,r["result"])
@@ -959,7 +1008,7 @@ class Router:
                 t.last=r or reply(t.original,-32002,"Parent upstream unavailable")
                 if r is None or (r.get("error") or {}).get("code") not in (-32601,-32602):
                     t.transient_seen=True
-                if r is not None and (r.get("error") or {}).get("code")==-32601 and not archive_error(r):
+                if r is not None and ((r.get("error") or {}).get("code")==-32601 or (t.request["method"]=="eth_call" and unsupported_eth_call(r))) and not archive_error(r):
                     if p.kind=="public" and t.request["method"]!=WRITE:p.unsupported_capabilities.add(read_capability(t.request))
                     else:p.unsupported.add(t.request["method"])
                 # A read gets at most one attempt at each provider per request.
@@ -1069,10 +1118,58 @@ class Handler(BaseHTTPRequestHandler):
         try: self.wfile.write(body)
         except (BrokenPipeError,ConnectionResetError): pass
 
+def paid_plan_read_selftest():
+    # Synthetic responses, no network or signing material.
+    router=object.__new__(Router)
+    router.cv=threading.Condition()
+    router.pending=[]
+    p=Endpoint("test-public","http://127.0.0.1:1","public")
+    task=Task({"jsonrpc":"2.0","id":1,"method":"eth_call","params":[]})
+    denied={"error":{"code":-16401,"message":"Method 'eth_call' is available for paid plans only."}}
+    p.exchange=lambda requests:({r["id"]:{**denied,"id":r["id"]} for r in requests},False,0)
+    for attempt in (1,2):
+        router.complete(p,[(task,1)],[time.monotonic(),1,1],None)
+        assert not task.future.done() and task in router.pending
+        assert p.public_failures["eth_call:head"]==attempt
+        assert task.public_attempts[p.name]==attempt
+        router.pending.clear()
+    reverted=Task({"jsonrpc":"2.0","id":2,"method":"eth_call","params":[]})
+    p.exchange=lambda requests:({r["id"]:{"id":r["id"],"error":{"code":3,"message":"execution reverted"}} for r in requests},False,0)
+    router.complete(p,[(reverted,1)],[time.monotonic(),1,1],None)
+    assert not reverted.future.done() and reverted in router.pending
+    assert reverted.public_attempts[p.name]==2
+    router.pending.clear()
+    peer=Endpoint("test-public-peer","http://127.0.0.1:2","public")
+    peer.exchange=lambda requests:({r["id"]:{"id":r["id"],"error":{"code":3,"message":"execution reverted"}} for r in requests},False,0)
+    router.complete(peer,[(reverted,1)],[time.monotonic(),1,1],None)
+    assert reverted.future.result()["error"]["code"]==3 and not router.pending
+    assert not paid_plan_read_error(WRITE,denied)
+    assert not paid_plan_read_error("eth_call",{"error":{"code":3,"message":"paid plans only"}})
+    assert not paid_plan_read_error("eth_call",{"error":{"code":-16401,"message":"other problem"}})
+    absent={"error":{"code":-32000,"message":"The method eth_call is not supported."}}
+    rejected=Task({"jsonrpc":"2.0","id":3,"method":"eth_call","params":[]})
+    p.exchange=lambda requests:({r["id"]:{**absent,"id":r["id"]} for r in requests},False,0)
+    router.complete(p,[(rejected,1)],[time.monotonic(),1,1],None)
+    assert not rejected.future.done() and rejected in router.pending
+    assert "eth_call:head" in p.unsupported_capabilities
+    assert retryable(absent)
+    assert not unsupported_eth_call({"error":{"code":-32000,"message":"execution reverted","data":"0x01"}})
+    assert not unsupported_eth_call({"error":{"code":-32000,"message":"The method eth_call is not supported.","data":"0x01"}})
+    router.pending.clear()
+    unknown=Task({"jsonrpc":"2.0","id":4,"method":"eth_getBalance","params":[]})
+    p.exchange=lambda requests:({r["id"]:{"id":r["id"],"error":{"code":-38123,"message":"unknown provider fault"}} for r in requests},False,0)
+    router.complete(p,[(unknown,1)],[time.monotonic(),1,1],None)
+    assert not unknown.future.done() and unknown in router.pending
+    router.pending.clear()
+    peer.exchange=lambda requests:({r["id"]:{"id":r["id"],"result":"0x2"} for r in requests},False,0)
+    router.complete(peer,[(unknown,1)],[time.monotonic(),1,1],None)
+    assert unknown.future.result()["result"]=="0x2"
+    print("Read provider rotation and corroborated-revert regression cases passed; no network calls.")
+
 if __name__=="__main__":
     import sys
     if sys.argv[1:]==["--self-test-tip"]:
-        tip_policy_selftest();sys.exit(0)
+        tip_policy_selftest();paid_plan_read_selftest();sys.exit(0)
     server=ThreadingHTTPServer(("127.0.0.1",4000),Handler)
     server.router=Router()
     server.serve_forever()

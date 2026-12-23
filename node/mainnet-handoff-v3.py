@@ -96,15 +96,38 @@ def heartbeat_stage(label):
         with (E/"mainnet-stage-timings.jsonl").open("a") as stream:
             stream.write(json.dumps(event,separators=(",",":"))+"\n")
 
+def is_parent_read(method):
+    return method.startswith("eth_get") or method in (
+        "eth_call","eth_estimateGas","eth_chainId","eth_blockNumber","eth_syncing",
+        "eth_gasPrice","eth_feeHistory","eth_maxPriorityFeePerGas","eth_createAccessList",
+        "eth_config","net_version","net_listening","net_peerCount","web3_clientVersion")
+
 def observed_rpc(url,method,params=()):
-    try:
-        result=original_rpc(url,method,params)
-    except (OSError,RuntimeError,ValueError) as exc:
-        if url in (CHILD,RPC):
-            heartbeat_update(last_rpc_error={"side":"child" if url==CHILD else "parent",
-                "method":method,"type":type(exc).__name__,
-                "code":getattr(exc,"code",None),"epoch":time.time()})
-        raise
+    while True:
+        try:
+            result=original_rpc(url,method,params)
+            break
+        except (OSError,RuntimeError,ValueError) as exc:
+            if url in (CHILD,RPC):
+                heartbeat_update(last_rpc_error={"side":"child" if url==CHILD else "parent",
+                    "method":method,"type":type(exc).__name__,
+                    "code":getattr(exc,"code",None),"epoch":time.time()})
+            if url!=RPC or not is_parent_read(method) or not isinstance(exc,(OSError,ValueError,h.RpcError)):
+                raise
+            # The router only returns a semantic revert after corroboration;
+            # that is a correctness result, not an availability fault.
+            if isinstance(exc,h.RpcError) and (str(exc.code)=="3" or "execution reverted" in exc.message.lower()):
+                raise
+            with HEARTBEAT_LOCK: observed=dict(HEARTBEAT)
+            limit,basis=watchdog_policy.budget(WATCHDOG_POLICY,observed["phase"],observed["stage"],observed["serving"])
+            stamp=watchdog_policy.hard_stage_started(observed)
+            remaining=limit-(time.time()-stamp)
+            if remaining<=0:
+                WATCHDOG_TRIP.update(stage=observed["stage"],elapsed_seconds=round(time.time()-stamp,3),limit_seconds=limit,basis=basis)
+                raise StageWatchdogExpired("Parent read providers exhausted within measured stage deadline")
+            # Router rotates eligible providers, then a fresh bounded request
+            # may recover from a transient shared outage; never reset stage age.
+            time.sleep(min(.25,remaining))
     if url==CHILD:
         if method=="eth_blockNumber" and isinstance(result,str) and re.fullmatch(r"0x[0-9a-fA-F]+",result):
             heartbeat_update(child_height=int(result,16),child_height_epoch=time.time())
