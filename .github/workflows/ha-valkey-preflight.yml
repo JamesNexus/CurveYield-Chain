@@ -1,0 +1,89 @@
+name: Valkey compatibility preflight (no signing)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - backup-observer-candidate
+      - mainnet-four-run-cycle-candidate
+    paths:
+      - .github/workflows/ha-valkey-preflight.yml
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Redis protocol client
+        run: python -m pip install --disable-pip-version-check redis==5.2.1
+      - name: Verify TLS and native transaction semantics using isolated test key
+        env:
+          COORDINATOR_URL: ${{ secrets.MAINNET_COORDINATOR_REDIS_URL }}
+          COORDINATOR_CA: ${{ secrets.MAINNET_COORDINATOR_REDIS_CA }}
+        run: |
+          python - <<'PY'
+          import os, ssl, tempfile, time, uuid
+          from urllib.parse import urlsplit
+          import redis
+          url=os.environ.get("COORDINATOR_URL","")
+          if not url:
+              raise SystemExit("MAINNET_COORDINATOR_REDIS_URL is not configured")
+          if urlsplit(url).scheme != "rediss":
+              raise SystemExit("Use a rediss:// TLS connection URI")
+          key="curveyield:rehearsal:"+uuid.uuid4().hex
+          temp=None
+          a=b=None
+          passed=False
+          try:
+              kwargs=dict(ssl_cert_reqs="required", ssl_check_hostname=True,
+                          socket_connect_timeout=8, socket_timeout=8)
+              ca=os.environ.get("COORDINATOR_CA","")
+              if ca:
+                  temp=tempfile.NamedTemporaryFile(mode="w",delete=False)
+                  temp.write(ca); temp.close()
+                  kwargs["ssl_ca_certs"]=temp.name
+              a=redis.Redis.from_url(url,**kwargs)
+              b=redis.Redis.from_url(url,**kwargs)
+              t=time.monotonic_ns()
+              assert a.ping() and b.ping()
+              print("TLS and both client connections: PASS; elapsed_ms",round((time.monotonic_ns()-t)/1e6))
+              assert a.set(key,b"initial",px=10000,nx=True)
+              with a.pipeline() as pipe:
+                  pipe.watch(key)
+                  assert pipe.get(key)==b"initial"
+                  assert b.set(key,b"changed",px=10000)
+                  pipe.multi()
+                  pipe.set(key,b"stale",px=10000)
+                  try:
+                      pipe.execute()
+                  except redis.WatchError:
+                      pass
+                  else:
+                      raise AssertionError("WATCH failed to reject conflicting transaction")
+              assert a.get(key)==b"changed"
+              with a.pipeline() as pipe:
+                  pipe.watch(key)
+                  assert pipe.get(key)==b"changed"
+                  pipe.multi(); pipe.set(key,b"committed",px=10000)
+                  assert pipe.execute()==[True]
+              assert b.get(key)==b"committed"
+              assert 0<a.pttl(key)<=10000
+              print("WATCH/MULTI/EXEC conflict, success, TTL: PASS")
+              passed=True
+          except Exception as exc:
+              print("Preflight failed:",type(exc).__name__)
+          finally:
+              if a is not None:
+                  try: a.delete(key)
+                  except Exception: pass
+                  a.close()
+              if b is not None: b.close()
+              if temp is not None:
+                  try: os.unlink(temp.name)
+                  except OSError: pass
+          if not passed: raise SystemExit(1)
+          print("No production keys, signing, transactions, or operational coordinator state touched.")
+          PY
