@@ -919,6 +919,37 @@ def compatible_snapshot_source(source_sha):
     image=re.search(r'^NITRO_IMAGE="([^"]+)"$',source,re.M)
     return bool(image and image.group(1)==NITRO_IMAGE)
 
+# Explicit recovery may settle a previously unpublished clean snapshot in a
+# separate run. This receipt reference is public, non-secret metadata only.
+# It is not a replacement for the independent canonical match below.
+EXPLICIT_PUBLICATION_RECEIPTS={"49776013514":"51250536727"}
+
+def confirmed_snapshot_release(source_run, manifest, release):
+    if release["block"] == manifest["block"]:
+        return release
+    publication_run=EXPLICIT_PUBLICATION_RECEIPTS.get(source_run)
+    if not publication_run or release.get("snapshot")!=manifest:
+        raise ValueError("Snapshot does not equal durable published release")
+    run=bootstrap_api(f"repos/{REPO}/actions/runs/{publication_run}")
+    if (str(run["id"])!=publication_run or run["status"]!="completed"
+        or run["head_branch"]!=os.environ["GITHUB_REF_NAME"]):
+        raise ValueError("Explicit publication producer not terminal on same branch")
+    item=bootstrap_api("-X","GET",f"repos/{REPO}/contents/handoff-evidence/mainnet-forced-publication-{publication_run}.json",
+                       "-f","ref=handoff-evidence-"+publication_run)
+    envelope=json.loads(base64.b64decode(item["content"]))
+    receipt=envelope["data"]
+    published=receipt["published"]
+    if (envelope["repository"]!=REPO or str(envelope["campaign"])!=publication_run
+        or str(envelope["run"])!=publication_run or str(receipt["run"])!=publication_run
+        or receipt["configSha"]!=run["head_sha"] or receipt["chainId"]!=7333
+        or str(receipt["source"])!=source_run or receipt["target"]!=manifest["block"]
+        or published["block"]!=manifest["block"] or published["observedLatest"]!=manifest["block"]["number"]
+        or receipt["previousParentBatchCount"]!=release["batch"]+1
+        or published["parentBatchCount"]<=receipt["previousParentBatchCount"]
+        or published["batch"]>=published["parentBatchCount"]):
+        raise ValueError("Explicit publication receipt does not bind snapshot")
+    return {"block":published["block"],"batch":published["batch"]}
+
 def bootstrap_latest_snapshot():
     # Both normal and explicit publication startup may bootstrap a verified
     # published snapshot. Explicit recovery still verifies its original
@@ -970,9 +1001,9 @@ def bootstrap_latest_snapshot():
                 release=envelope["data"]
                 if (envelope["repository"]!=REPO or str(envelope["campaign"])!=campaign
                     or str(envelope["run"])!=source_run or release["run"]!=source_run
-                    or release["configSha"]!=source_sha or release["chainId"]!=7333
-                    or release["block"]!=manifest["block"]):
-                    raise ValueError("Snapshot does not equal durable published release")
+                    or release["configSha"]!=source_sha or release["chainId"]!=7333):
+                    raise ValueError("Invalid durable release provenance")
+                release=confirmed_snapshot_release(source_run,manifest,release)
                 h.inspect_archive(archive,manifest["layout"])
             except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError,SystemExit) as exc:
                 if h.SNAP.exists(): shutil.rmtree(h.SNAP)
