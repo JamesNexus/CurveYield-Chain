@@ -1,0 +1,1 @@
+{"campaign": "51385165600", "data": {"chainId": 7333, "childHeight": 153, "configSha": "0205d5dc9b9ffe2d91ce33aaf72cf9807f173f39", "elapsedSeconds": 0.025, "epoch": 1798044367.9266417, "journalReady": false, "mode": "standby", "run": "51385165600", "status": "qualified_standby", "syncVerified": true}, "repository": "JamesNexus/CurveYield-Chain", "run": "51385165600"}
