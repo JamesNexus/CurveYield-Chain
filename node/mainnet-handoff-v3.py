@@ -580,6 +580,12 @@ def runtime(active=False, flush=False, reuse_signers=False, publication_only=Fal
     cfg["chain"]["info-files"]=["/etc/curveyield/chain-info.json"]
     cfg["persistent"]["chain"]="/var/lib/curveyield/chain"
     cfg["persistent"]["global-config"]="/var/lib/curveyield/global"
+    if BACKUP_OBSERVER and not active and os.environ.get("CURVEYIELD_SPARSE_PARENT_RANGE")=="1":
+        # Pinned Nitro options; inclusive native range is 50,000 blocks.
+        # Candidate only, no consensus/finality/read-mode change.
+        inbox_reader=cfg["node"].setdefault("inbox-reader",{})
+        inbox_reader["default-blocks-to-read"]=49999
+        inbox_reader["max-blocks-to-read"]=49999
     cfg["node"]["sequencer"]=active
     cfg["node"]["delayed-sequencer"]["enable"]=active and not flush
     # Only slot B opens a publication window, after the public origin is closed.
